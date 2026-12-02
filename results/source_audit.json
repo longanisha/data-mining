@@ -1,24 +1,57 @@
 {
-  "raw_events": 42448764,
-  "sample_events": 5511929,
-  "missing_session_excluded": 2,
+  "raw_events": 109950743,
+  "sample_events": 7149352,
+  "missing_session_excluded": 12,
   "event_types": {
-    "view": 40779399,
-    "purchase": 742849,
-    "cart": 926516
+    "view": 104335509,
+    "purchase": 1659788,
+    "cart": 3955446
   },
-  "sample_rule": "crc32(user_id|user_session) % 1000 < 130",
-  "seconds": 113.06042499899922,
+  "raw_events_by_file": {
+    "2019-Oct.csv.gz": 42448764,
+    "2019-Nov.csv.gz": 67501979
+  },
+  "sample_events_by_file": {
+    "2019-Oct.csv.gz": 2760346,
+    "2019-Nov.csv.gz": 4389006
+  },
+  "sample_rule": "crc32(user_id|user_session) % 1000 < 65",
+  "seconds": 189.8818805840001,
   "files": {
     "2019-Oct.csv.gz": {
       "url": "https://data.rees46.com/datasets/marketplace/2019-Oct.csv.gz",
       "bytes": 1741928540,
       "sha256": "8ebca1ad741295297368f2cf0315e3f36853a1a11768fb16babf8c9b83838147"
     },
+    "2019-Nov.csv.gz": {
+      "url": "https://data.rees46.com/datasets/marketplace/2019-Nov.csv.gz",
+      "bytes": 2890421023,
+      "sha256": "7d9932fdf2667f3d800655f55a623d7f71b22ff8d606da55bf93cfc307ebf213"
+    },
     "creditcard.csv": {
       "url": "https://storage.googleapis.com/download.tensorflow.org/data/creditcard.csv",
       "bytes": 150828752,
       "sha256": "76274b691b16a6c49d3f159c883398e03ccd6d1ee12d9d8ee38f4b4b98551a89"
+    },
+    "ieee_train_transaction.csv": {
+      "url": "https://huggingface.co/datasets/aliceczr/ieee-fraud-detection/resolve/main/train_transaction.csv",
+      "bytes": 683351067,
+      "sha256": "3a5c83ab6b3cc13dcabe5ffa9f522307fd5f7f7b6e6f6a60c32284ca6283d642"
+    },
+    "ieee_train_identity.csv": {
+      "url": "https://huggingface.co/datasets/aliceczr/ieee-fraud-detection/resolve/main/train_identity.csv",
+      "bytes": 26529680,
+      "sha256": "b63c725d8377be90a995268d97f347c17d456b95db45807adcf9f59cd603c37c"
+    },
+    "sparkov_transactions.parquet": {
+      "url": "https://huggingface.co/datasets/alenc123/credit-card-fraud/resolve/main/credit_card_transactions.parquet",
+      "bytes": 109230235,
+      "sha256": "e6e8029bd06f0c193ea0804a792d6654d08c1838a1854a874b6f7c4b855c956e"
+    },
+    "card_transdata.parquet": {
+      "url": "https://openml.org/datasets/0004/45955/dataset_45955.pq",
+      "bytes": 25512466,
+      "sha256": "66d93635ba459f2971562893e302bf753a916c940c7430cbc357bd294a6b9c19"
     }
   }
 }

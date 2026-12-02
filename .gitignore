@@ -1,0 +1,15 @@
+.venv/
+.DS_Store
+**/.DS_Store
+__pycache__/
+**/__pycache__/
+data/raw/
+data/staging/
+data/ducktmp/
+data/airflow/
+data/warehouse.duckdb*
+data/event_partitions/
+data/*.parquet
+models/*.joblib
+*.part
+ITCS544_Phase2_Group4_Report.pdf

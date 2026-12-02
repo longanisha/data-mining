@@ -1,31 +1,45 @@
 WAREHOUSE GRAINS:
- source_key                name                      grain  labels_available
-          1 REES46 October 2019 observed clickstream event             False
-          2       ULB Worldline           card transaction              True
+ source_key                           name                                     grain  labels_available
+          1            REES46 October 2019                observed clickstream event             False
+          2                  ULB Worldline   anonymized card transaction (2-day PCA)              True
+          3           REES46 November 2019                observed clickstream event             False
+          4      IEEE-CIS Vesta E-Commerce           online CNP checkout transaction              True
+          5 Sparkov Card & Online Merchant       calendar-dated merchant transaction              True
+          6    OpenML 45955 Card Transdata online vs chip/PIN behavioral transaction              True
 
 VALIDATION:
 {
-  "event_count": 5511929,
+  "event_count": 7149352,
   "card_count": 284807,
   "fraud_count": 492,
-  "session_count": 1225832,
-  "product_versions": 128525,
-  "products": 126005,
+  "ieee_count": 590540,
+  "ieee_fraud_count": 20663,
+  "sparkov_count": 1296675,
+  "sparkov_fraud_count": 7506,
+  "behavior_count": 1000000,
+  "behavior_fraud_count": 87403,
+  "session_count": 1529675,
+  "product_versions": 156033,
+  "products": 151579,
+  "date_count": 537,
   "orphan_product": 0,
   "orphan_session": 0,
+  "orphan_ieee_dims": 0,
+  "orphan_sparkov_dims": 0,
   "duplicate_event_ids": 0,
   "invalid_scd_assignment": 0,
   "current_version_errors": 0,
-  "repeated_same_second": 4047,
-  "database_build_seconds": 60.47495244500169
+  "repeated_same_second": 8574,
+  "database_build_seconds": 61.65643354099848
 }
 
 SCD HISTORY EXAMPLE:
  product_id  product_version        effective_ts           expiry_ts  is_current
-    1000978                1 2019-10-21 06:37:11 2019-10-21 11:36:42       False
-    1000978                2 2019-10-21 11:36:42                 NaT        True
+    1000978                1 2019-10-21 07:36:20 2019-10-21 11:55:45       False
+    1000978                2 2019-10-21 11:55:45                 NaT        True
 
-CARD BASELINES:
+MULTI-SOURCE FRAUD BENCHMARKS:
+--- ulb_card ---
 [
   {
     "model": "isolation_forest",
@@ -44,7 +58,7 @@ CARD BASELINES:
   },
   {
     "model": "logistic_regression",
-    "threshold_validation_max_f1": 0.9999850144642701,
+    "threshold_validation_max_f1": 0.9999850144769336,
     "test_average_precision": 0.7471987153892378,
     "test_roc_auc": 0.9817868171404129,
     "test_precision": 0.9607843137254902,
@@ -59,9 +73,9 @@ CARD BASELINES:
   },
   {
     "model": "random_forest",
-    "threshold_validation_max_f1": 0.3694346367585675,
-    "test_average_precision": 0.8122414794513096,
-    "test_roc_auc": 0.9610096038345023,
+    "threshold_validation_max_f1": 0.3595544086877821,
+    "test_average_precision": 0.8126286760016015,
+    "test_roc_auc": 0.9611577337528785,
     "test_precision": 0.890625,
     "test_recall": 0.76,
     "test_f1": 0.8201438848920863,
@@ -70,6 +84,21 @@ CARD BASELINES:
       7,
       18,
       57
+    ]
+  },
+  {
+    "model": "hist_gradient_boosting",
+    "threshold_validation_max_f1": 0.9642431637777527,
+    "test_average_precision": 0.7627883613459804,
+    "test_roc_auc": 0.9502824898482958,
+    "test_precision": 0.8771929824561403,
+    "test_recall": 0.6666666666666666,
+    "test_f1": 0.7575757575757576,
+    "confusion_tn_fp_fn_tp": [
+      56880,
+      7,
+      25,
+      50
     ]
   },
   {
@@ -88,47 +117,547 @@ CARD BASELINES:
     ]
   }
 ]
-WAREHOUSE GRAINS:
- source_key                name                      grain  labels_available
-          1 REES46 October 2019 observed clickstream event             False
-          2       ULB Worldline           card transaction              True
-
-VALIDATION:
-{
-  "event_count": 5511929,
-  "card_count": 284807,
-  "fraud_count": 492,
-  "session_count": 1225832,
-  "product_versions": 128525,
-  "products": 126005,
-  "orphan_product": 0,
-  "orphan_session": 0,
-  "duplicate_event_ids": 0,
-  "invalid_scd_assignment": 0,
-  "current_version_errors": 0,
-  "repeated_same_second": 4047,
-  "database_build_seconds": 60.47495244500169
-}
-
-q4_product_rank.sql
- iso_week   category_code brand_name  product_id  purchase_events  purchase_event_value  category_rank
-       43         Unknown     xiaomi     5100816              180               5091.28              1
-       43         Unknown   cordiant    12703015               62               2683.66              2
-       43         Unknown       sony     4100346               42              16559.96              3
-       43         Unknown   cordiant    12703498               39               1580.79              4
-       43         Unknown   cordiant    12703494               27               1115.97              5
-       43 accessories.bag     sumdex    18300141                4                 66.92              1
-       43 accessories.bag   portcase    18300021                3                 27.81              2
-       43 accessories.bag  continent    18300119                3                 49.73              2
-       43 accessories.bag      crown    18300177                2                 18.02              3
-       43 accessories.bag    stanley    52900147                2                 23.54              3
-       43 accessories.bag    cameron    18300005                1                 14.59              4
-       43 accessories.bag   rivacase    18300025                1                 22.91              4
-       43 accessories.bag       acer    18300145                1                 12.07              4
-       43 accessories.bag         hp    18300214                1                 18.25              4
-       43 accessories.bag     xiaomi    18300229                1                 41.19              4
-       43 accessories.bag     xiaomi    18300370                1                 35.78              4
-       43 accessories.bag     xiaomi    18300589                1                  9.01              4
-       43 accessories.bag     xiaomi    18300604                1                 11.94              4
-       43 accessories.bag     xiaomi    18300607                1                  9.78              4
-       43 accessories.bag     lenovo    18300768                1                 20.57              4
+--- ieee_cis ---
+[
+  {
+    "model": "isolation_forest",
+    "threshold_validation_max_f1": 0.4209804528244973,
+    "test_average_precision": 0.06740319344152881,
+    "test_roc_auc": 0.7129113429541769,
+    "test_precision": 0.0829552819183409,
+    "test_recall": 0.31496062992125984,
+    "test_f1": 0.1313224581922643,
+    "confusion_tn_fp_fn_tp": [
+      99894,
+      14150,
+      2784,
+      1280
+    ],
+    "subgroups": {
+      "desktop": {
+        "n": 13620,
+        "frauds": 1089,
+        "ap": 0.0717175980885032,
+        "precision": 0.062100456621004566,
+        "recall": 0.2497704315886134,
+        "f1": 0.0994697385262388
+      },
+      "mobile": {
+        "n": 9552,
+        "frauds": 1092,
+        "ap": 0.1646331289934012,
+        "precision": 0.17933491686460806,
+        "recall": 0.41483516483516486,
+        "f1": 0.2504145936981758
+      },
+      "no_device_identity": {
+        "n": 94936,
+        "frauds": 1883,
+        "ap": 0.05042039831283032,
+        "precision": 0.06511027686532145,
+        "recall": 0.2947424322889007,
+        "f1": 0.10665897953300663
+      }
+    }
+  },
+  {
+    "model": "logistic_regression",
+    "threshold_validation_max_f1": 0.7857058444100912,
+    "test_average_precision": 0.13569156827375914,
+    "test_roc_auc": 0.8084550283310324,
+    "test_precision": 0.1959079967905857,
+    "test_recall": 0.36048228346456695,
+    "test_f1": 0.2538554843181424,
+    "confusion_tn_fp_fn_tp": [
+      108031,
+      6013,
+      2599,
+      1465
+    ],
+    "subgroups": {
+      "desktop": {
+        "n": 13620,
+        "frauds": 1089,
+        "ap": 0.1326923265155476,
+        "precision": 0.1677040110650069,
+        "recall": 0.44536271808999084,
+        "f1": 0.24365737251946748
+      },
+      "mobile": {
+        "n": 9552,
+        "frauds": 1092,
+        "ap": 0.365983483844117,
+        "precision": 0.2746031746031746,
+        "recall": 0.6336996336996337,
+        "f1": 0.3831672203765227
+      },
+      "no_device_identity": {
+        "n": 94936,
+        "frauds": 1883,
+        "ap": 0.07731962062046827,
+        "precision": 0.1393998063891578,
+        "recall": 0.15294742432288902,
+        "f1": 0.14585971131932135
+      }
+    }
+  },
+  {
+    "model": "random_forest",
+    "threshold_validation_max_f1": 0.667286750632458,
+    "test_average_precision": 0.42075541359530183,
+    "test_roc_auc": 0.8637630712172287,
+    "test_precision": 0.4697406340057637,
+    "test_recall": 0.40108267716535434,
+    "test_f1": 0.43270507034775685,
+    "confusion_tn_fp_fn_tp": [
+      112204,
+      1840,
+      2434,
+      1630
+    ],
+    "subgroups": {
+      "desktop": {
+        "n": 13620,
+        "frauds": 1089,
+        "ap": 0.6925620513188987,
+        "precision": 0.6211996713229252,
+        "recall": 0.6942148760330579,
+        "f1": 0.6556808326105811
+      },
+      "mobile": {
+        "n": 9552,
+        "frauds": 1092,
+        "ap": 0.6461497664501358,
+        "precision": 0.6006884681583476,
+        "recall": 0.6391941391941391,
+        "f1": 0.6193433895297249
+      },
+      "no_device_identity": {
+        "n": 94936,
+        "frauds": 1883,
+        "ap": 0.08946970712983679,
+        "precision": 0.1613198900091659,
+        "recall": 0.09346787041954328,
+        "f1": 0.1183591123066577
+      }
+    }
+  },
+  {
+    "model": "hist_gradient_boosting",
+    "threshold_validation_max_f1": 0.8438157208918495,
+    "test_average_precision": 0.4434381150525175,
+    "test_roc_auc": 0.8821252706425368,
+    "test_precision": 0.5454230235783634,
+    "test_recall": 0.3870570866141732,
+    "test_f1": 0.4527921704087507,
+    "confusion_tn_fp_fn_tp": [
+      112733,
+      1311,
+      2491,
+      1573
+    ],
+    "subgroups": {
+      "desktop": {
+        "n": 13620,
+        "frauds": 1089,
+        "ap": 0.7278102518860047,
+        "precision": 0.6799292661361627,
+        "recall": 0.7061524334251607,
+        "f1": 0.6927927927927928
+      },
+      "mobile": {
+        "n": 9552,
+        "frauds": 1092,
+        "ap": 0.6267673127270516,
+        "precision": 0.5984251968503937,
+        "recall": 0.6263736263736264,
+        "f1": 0.6120805369127517
+      },
+      "no_device_identity": {
+        "n": 94936,
+        "frauds": 1883,
+        "ap": 0.11660033271705526,
+        "precision": 0.19672131147540983,
+        "recall": 0.06372809346787042,
+        "f1": 0.09626955475330927
+      }
+    }
+  },
+  {
+    "model": "amount_baseline",
+    "threshold_validation_max_f1": 350.0,
+    "test_average_precision": 0.0364681416865222,
+    "test_roc_auc": 0.47965178975334016,
+    "test_precision": 0.05143525133134173,
+    "test_recall": 0.09744094488188976,
+    "test_f1": 0.06732976281560826,
+    "confusion_tn_fp_fn_tp": [
+      106741,
+      7303,
+      3668,
+      396
+    ],
+    "subgroups": {
+      "desktop": {
+        "n": 13620,
+        "frauds": 1089,
+        "ap": 0.07135790900609512,
+        "precision": 0.11711711711711711,
+        "recall": 0.023875114784205693,
+        "f1": 0.03966437833714721
+      },
+      "mobile": {
+        "n": 9552,
+        "frauds": 1092,
+        "ap": 0.1796456221856848,
+        "precision": 0.6593406593406593,
+        "recall": 0.054945054945054944,
+        "f1": 0.1014370245139476
+      },
+      "no_device_identity": {
+        "n": 94936,
+        "frauds": 1883,
+        "ap": 0.03068950602950922,
+        "precision": 0.04197129704847008,
+        "recall": 0.1646309081253319,
+        "f1": 0.06688963210702341
+      }
+    }
+  }
+]
+--- sparkov_merchant ---
+[
+  {
+    "model": "isolation_forest",
+    "threshold_validation_max_f1": 0.5400308934194131,
+    "test_average_precision": 0.05943512849608336,
+    "test_roc_auc": 0.8211409252246148,
+    "test_precision": 0.14632799558255108,
+    "test_recall": 0.17230169050715213,
+    "test_f1": 0.15825619587936698,
+    "confusion_tn_fp_fn_tp": [
+      256251,
+      1546,
+      1273,
+      265
+    ],
+    "subgroups": {
+      "online_net": {
+        "n": 41419,
+        "frauds": 545,
+        "ap": 0.13139605807067722,
+        "precision": 0.18226600985221675,
+        "recall": 0.47522935779816516,
+        "f1": 0.2634791454730417
+      },
+      "in_person_pos": {
+        "n": 217916,
+        "frauds": 993,
+        "ap": 0.024069942536683445,
+        "precision": 0.015384615384615385,
+        "recall": 0.006042296072507553,
+        "f1": 0.008676789587852495
+      }
+    }
+  },
+  {
+    "model": "logistic_regression",
+    "threshold_validation_max_f1": 0.952763462571008,
+    "test_average_precision": 0.19446713201452231,
+    "test_roc_auc": 0.8782052246600639,
+    "test_precision": 0.39433293978748524,
+    "test_recall": 0.21716514954486346,
+    "test_f1": 0.280083857442348,
+    "confusion_tn_fp_fn_tp": [
+      257284,
+      513,
+      1204,
+      334
+    ],
+    "subgroups": {
+      "online_net": {
+        "n": 41419,
+        "frauds": 545,
+        "ap": 0.5213382824314925,
+        "precision": 0.6521739130434783,
+        "recall": 0.44036697247706424,
+        "f1": 0.5257393209200438
+      },
+      "in_person_pos": {
+        "n": 217916,
+        "frauds": 993,
+        "ap": 0.07367421233890611,
+        "precision": 0.19624217118997914,
+        "recall": 0.094662638469285,
+        "f1": 0.12771739130434784
+      }
+    }
+  },
+  {
+    "model": "random_forest",
+    "threshold_validation_max_f1": 0.7809014306941108,
+    "test_average_precision": 0.9239402555134387,
+    "test_roc_auc": 0.9977089411885067,
+    "test_precision": 0.8815879534565366,
+    "test_recall": 0.8374512353706112,
+    "test_f1": 0.8589529843281094,
+    "confusion_tn_fp_fn_tp": [
+      257624,
+      173,
+      250,
+      1288
+    ],
+    "subgroups": {
+      "online_net": {
+        "n": 41419,
+        "frauds": 545,
+        "ap": 0.9609861369803405,
+        "precision": 0.8573853989813243,
+        "recall": 0.926605504587156,
+        "f1": 0.890652557319224
+      },
+      "in_person_pos": {
+        "n": 217916,
+        "frauds": 993,
+        "ap": 0.906878137757318,
+        "precision": 0.8979357798165137,
+        "recall": 0.7885196374622356,
+        "f1": 0.8396782841823056
+      }
+    }
+  },
+  {
+    "model": "hist_gradient_boosting",
+    "threshold_validation_max_f1": 0.9812896100263846,
+    "test_average_precision": 0.96532361174541,
+    "test_roc_auc": 0.9994624857121251,
+    "test_precision": 0.9398340248962656,
+    "test_recall": 0.8836150845253576,
+    "test_f1": 0.910857908847185,
+    "confusion_tn_fp_fn_tp": [
+      257710,
+      87,
+      179,
+      1359
+    ],
+    "subgroups": {
+      "online_net": {
+        "n": 41419,
+        "frauds": 545,
+        "ap": 0.9795193093300655,
+        "precision": 0.9135135135135135,
+        "recall": 0.9302752293577982,
+        "f1": 0.9218181818181819
+      },
+      "in_person_pos": {
+        "n": 217916,
+        "frauds": 993,
+        "ap": 0.9587448362338934,
+        "precision": 0.9562289562289562,
+        "recall": 0.8580060422960725,
+        "f1": 0.9044585987261147
+      }
+    }
+  },
+  {
+    "model": "amount_baseline",
+    "threshold_validation_max_f1": 724.88,
+    "test_average_precision": 0.1897118312011916,
+    "test_roc_auc": 0.8381300539729215,
+    "test_precision": 0.3811684628474192,
+    "test_recall": 0.43693107932379716,
+    "test_f1": 0.4071493486822175,
+    "confusion_tn_fp_fn_tp": [
+      256706,
+      1091,
+      866,
+      672
+    ],
+    "subgroups": {
+      "online_net": {
+        "n": 41419,
+        "frauds": 545,
+        "ap": 0.43717990575685944,
+        "precision": 0.538546255506608,
+        "recall": 0.8972477064220183,
+        "f1": 0.6730901582931865
+      },
+      "in_person_pos": {
+        "n": 217916,
+        "frauds": 993,
+        "ap": 0.08655318426754549,
+        "precision": 0.21403508771929824,
+        "recall": 0.18429003021148035,
+        "f1": 0.19805194805194806
+      }
+    }
+  }
+]
+--- card_transdata ---
+[
+  {
+    "model": "isolation_forest",
+    "threshold_validation_max_f1": 0.47942076004715356,
+    "test_average_precision": 0.15024491718319757,
+    "test_roc_auc": 0.7182427329168912,
+    "test_precision": 0.15328254589507034,
+    "test_recall": 0.7527601395801156,
+    "test_f1": 0.25470100359047315,
+    "confusion_tn_fp_fn_tp": [
+      109830,
+      72689,
+      4322,
+      13159
+    ],
+    "subgroups": {
+      "online_order_1": {
+        "n": 129973,
+        "frauds": 16519,
+        "ap": 0.24169376239106963,
+        "precision": 0.2626286550966797,
+        "recall": 0.7383618863127308,
+        "f1": 0.38744619685201953
+      },
+      "online_order_0": {
+        "n": 70027,
+        "frauds": 962,
+        "ap": 0.10370196671168525,
+        "precision": 0.02441252601126732,
+        "recall": 1.0,
+        "f1": 0.04766151407055093
+      }
+    }
+  },
+  {
+    "model": "logistic_regression",
+    "threshold_validation_max_f1": 0.8732588233705879,
+    "test_average_precision": 0.7574334685448049,
+    "test_roc_auc": 0.9629144536749553,
+    "test_precision": 0.684487291849255,
+    "test_recall": 0.6701561695555174,
+    "test_f1": 0.6772459243843219,
+    "confusion_tn_fp_fn_tp": [
+      177119,
+      5400,
+      5766,
+      11715
+    ],
+    "subgroups": {
+      "online_order_1": {
+        "n": 129973,
+        "frauds": 16519,
+        "ap": 0.7894874790132067,
+        "precision": 0.7086761406133134,
+        "recall": 0.6882983231430474,
+        "f1": 0.6983386051653717
+      },
+      "online_order_0": {
+        "n": 70027,
+        "frauds": 962,
+        "ap": 0.28195149171861195,
+        "precision": 0.32212885154061627,
+        "recall": 0.3586278586278586,
+        "f1": 0.3393999016232169
+      }
+    }
+  },
+  {
+    "model": "random_forest",
+    "threshold_validation_max_f1": 0.4253627157092138,
+    "test_average_precision": 0.9999999444059113,
+    "test_roc_auc": 0.9999999946718731,
+    "test_precision": 1.0,
+    "test_recall": 0.999828385103827,
+    "test_f1": 0.9999141851883635,
+    "confusion_tn_fp_fn_tp": [
+      182519,
+      0,
+      3,
+      17478
+    ],
+    "subgroups": {
+      "online_order_1": {
+        "n": 129973,
+        "frauds": 16519,
+        "ap": 0.999999992670922,
+        "precision": 1.0,
+        "recall": 0.9998789272958412,
+        "f1": 0.9999394599830488
+      },
+      "online_order_0": {
+        "n": 70027,
+        "frauds": 962,
+        "ap": 0.999992490704565,
+        "precision": 1.0,
+        "recall": 0.998960498960499,
+        "f1": 0.999479979199168
+      }
+    }
+  },
+  {
+    "model": "hist_gradient_boosting",
+    "threshold_validation_max_f1": 0.9098933707141124,
+    "test_average_precision": 0.9996531738629444,
+    "test_roc_auc": 0.9999609470230353,
+    "test_precision": 0.9916188289322617,
+    "test_recall": 0.9881585721640639,
+    "test_f1": 0.9898856766281768,
+    "confusion_tn_fp_fn_tp": [
+      182373,
+      146,
+      207,
+      17274
+    ],
+    "subgroups": {
+      "online_order_1": {
+        "n": 129973,
+        "frauds": 16519,
+        "ap": 0.9997217792935523,
+        "precision": 0.9921671018276762,
+        "recall": 0.9891639929777831,
+        "f1": 0.990663271492664
+      },
+      "online_order_0": {
+        "n": 70027,
+        "frauds": 962,
+        "ap": 0.9979462049844465,
+        "precision": 0.982124079915878,
+        "recall": 0.9708939708939709,
+        "f1": 0.9764767381076843
+      }
+    }
+  },
+  {
+    "model": "price_ratio_baseline",
+    "threshold_validation_max_f1": 4.0001431463,
+    "test_average_precision": 0.5087156840043725,
+    "test_roc_auc": 0.8486255917288167,
+    "test_precision": 0.6286811157546894,
+    "test_recall": 0.7400606372633145,
+    "test_f1": 0.6798391970361807,
+    "confusion_tn_fp_fn_tp": [
+      174878,
+      7641,
+      4544,
+      12937
+    ],
+    "subgroups": {
+      "online_order_1": {
+        "n": 129973,
+        "frauds": 16519,
+        "ap": 0.7261468695524073,
+        "precision": 0.903305785123967,
+        "recall": 0.7278285610509111,
+        "f1": 0.806128264440645
+      },
+      "online_order_0": {
+        "n": 70027,
+        "frauds": 962,
+        "ap": 0.12362518480063787,
+        "precision": 0.12575674188222344,
+        "recall": 0.9501039501039501,
+        "f1": 0.2221142162818955
+      }
+    }
+  }
+]

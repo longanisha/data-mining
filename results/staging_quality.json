@@ -1,7 +1,41 @@
 {
-  "sample_rows": 5511929,
-  "valid_rows": 5511929,
-  "brand_missing": 792473,
-  "category_missing": 1755280,
-  "seconds": 31.61223764999886
+  "sample_rows": 7149352,
+  "valid_rows": 7149352,
+  "brand_missing": 999005,
+  "category_missing": 2306140,
+  "engine": "duckdb_fallback",
+  "datasets": {
+    "rees46_clickstream": {
+      "sample_rows": 7149352,
+      "valid_rows": 7149352,
+      "brand_missing": 999005,
+      "category_missing": 2306140
+    },
+    "ulb_card": {
+      "raw_rows": 284807,
+      "valid_rows": 284807,
+      "fraud_rows": 492
+    },
+    "ieee_cis": {
+      "raw_rows": 590540,
+      "valid_rows": 590540,
+      "fraud_rows": 20663,
+      "with_identity_rows": 144233,
+      "device_missing": 449730,
+      "email_missing": 94456
+    },
+    "sparkov_merchant": {
+      "raw_rows": 1296675,
+      "valid_rows": 1296675,
+      "fraud_rows": 7506,
+      "online_channel_rows": 206282
+    },
+    "card_transdata": {
+      "raw_rows": 1000000,
+      "valid_rows": 1000000,
+      "fraud_rows": 87403,
+      "online_order_rows": 650552
+    }
+  },
+  "seconds": 17.705101875000764
 }

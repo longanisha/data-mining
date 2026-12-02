@@ -1,11 +1,17 @@
 {
-  "exact_observed_repeat_rows": 4063,
-  "zero_price_events": 9015,
-  "source_sessions": 1201148,
-  "scd_changed_products": 2450,
+  "exact_observed_repeat_rows": 8664,
+  "zero_price_events": 16617,
+  "source_sessions": 1497590,
+  "boundary_crossing_oct_nov_sessions": 7,
+  "scd_changed_products": 4398,
   "card_null_cells": 0,
   "card_negative_amount": 0,
   "card_zero_amount": 1825,
   "card_feature_duplicate_rows": 1081,
+  "ieee_negative_amount": 0,
+  "ieee_with_identity": 144233,
+  "sparkov_negative_amount": 0,
+  "sparkov_oct_nov_2019_overlap_rows": 139179,
+  "behavior_nonfinite": 0,
   "mining_nonfinite": 0
 }

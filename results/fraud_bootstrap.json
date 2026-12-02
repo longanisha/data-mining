@@ -1,0 +1,122 @@
+{
+  "ulb_card": [
+    {
+      "model": "isolation_forest",
+      "ap": 0.047692903440322044,
+      "low_95": 0.037788557985388035,
+      "high_95": 0.06224762194598252,
+      "replicates": 100
+    },
+    {
+      "model": "logistic_regression",
+      "ap": 0.7471987153892378,
+      "low_95": 0.6249831179129968,
+      "high_95": 0.8453642736353346,
+      "replicates": 100
+    },
+    {
+      "model": "random_forest",
+      "ap": 0.8126286760016015,
+      "low_95": 0.7203023865367997,
+      "high_95": 0.8842714021920959,
+      "replicates": 100
+    },
+    {
+      "model": "hist_gradient_boosting",
+      "ap": 0.7627883613459804,
+      "low_95": 0.6569279697091245,
+      "high_95": 0.8419410787406354,
+      "replicates": 100
+    }
+  ],
+  "ieee_cis": [
+    {
+      "model": "isolation_forest",
+      "ap": 0.06740319344152881,
+      "low_95": 0.06502756345858864,
+      "high_95": 0.06981807498730228,
+      "replicates": 100
+    },
+    {
+      "model": "logistic_regression",
+      "ap": 0.13569156827375914,
+      "low_95": 0.13085672366252157,
+      "high_95": 0.14089883111864207,
+      "replicates": 100
+    },
+    {
+      "model": "random_forest",
+      "ap": 0.42075541359530183,
+      "low_95": 0.40606503933475313,
+      "high_95": 0.43809523989344584,
+      "replicates": 100
+    },
+    {
+      "model": "hist_gradient_boosting",
+      "ap": 0.4434381150525175,
+      "low_95": 0.4284733077018252,
+      "high_95": 0.46072712620154,
+      "replicates": 100
+    }
+  ],
+  "sparkov_merchant": [
+    {
+      "model": "isolation_forest",
+      "ap": 0.05943512849608336,
+      "low_95": 0.05365869648517369,
+      "high_95": 0.06644058138794941,
+      "replicates": 100
+    },
+    {
+      "model": "logistic_regression",
+      "ap": 0.19446713201452231,
+      "low_95": 0.17350730194021521,
+      "high_95": 0.21962135172352165,
+      "replicates": 100
+    },
+    {
+      "model": "random_forest",
+      "ap": 0.9239402555134387,
+      "low_95": 0.9135231057638419,
+      "high_95": 0.9347821146322496,
+      "replicates": 100
+    },
+    {
+      "model": "hist_gradient_boosting",
+      "ap": 0.96532361174541,
+      "low_95": 0.9583578813302854,
+      "high_95": 0.9712709546896056,
+      "replicates": 100
+    }
+  ],
+  "card_transdata": [
+    {
+      "model": "isolation_forest",
+      "ap": 0.15024491718319757,
+      "low_95": 0.1482963811485463,
+      "high_95": 0.1525229834129899,
+      "replicates": 100
+    },
+    {
+      "model": "logistic_regression",
+      "ap": 0.7574334685448049,
+      "low_95": 0.7527356984987396,
+      "high_95": 0.7635041632004023,
+      "replicates": 100
+    },
+    {
+      "model": "random_forest",
+      "ap": 0.9999999444059113,
+      "low_95": 0.9999998276368327,
+      "high_95": 1.0,
+      "replicates": 100
+    },
+    {
+      "model": "hist_gradient_boosting",
+      "ap": 0.9996531738629444,
+      "low_95": 0.9995593894620871,
+      "high_95": 0.9997145837581887,
+      "replicates": 100
+    }
+  ]
+}

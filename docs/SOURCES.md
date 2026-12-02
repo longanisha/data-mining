@@ -1,19 +1,39 @@
 # Dataset provenance and permitted use
 
-## REES46 marketplace, October 2019
+This multi-source analytical warehouse integrates **five complementary public datasets (seven pinned source files)** covering both large-scale multi-month e-commerce behavioral clickstreams and four distinct labeled transaction-fraud benchmarks.
+
+## 1. REES46 Marketplace Clickstream (October & November 2019)
 - Publisher: REES46; official catalog https://data.rees46.com/ and https://rees46.com/en/datasets
-- Direct file: https://data.rees46.com/datasets/marketplace/2019-Oct.csv.gz
-- Audited original: 42,448,764 event rows. Official catalog spans seven months (October 2019–April 2020); the often-quoted 285M total is not a two-month count.
-- Project input: deterministic session-preserving 13% hash bucket sample, 5,511,929 events. Unit selected is `(user_id,user_session)`; all its available October events are retained.
-- Source sessions missing user/session identifiers: two events excluded before selection.
-- Source event types actually observed: view, cart, purchase. A schema slot for remove_from_cart does not imply any such observations.
-- Fields: event_time, event_type, product_id, category_id, category_code, brand, price, user_id, user_session. No reliable transaction/order ID, quantities, refunds, currency code, or confirmed fraud outcomes.
+- Direct files:
+  - `2019-Oct.csv.gz`: https://data.rees46.com/datasets/marketplace/2019-Oct.csv.gz (42,448,764 raw events)
+  - `2019-Nov.csv.gz`: https://data.rees46.com/datasets/marketplace/2019-Nov.csv.gz (67,501,979 raw events)
+- Audited combined raw events: 109,950,743 across 61 consecutive days (October 1–November 30, 2019), addressing single-month session truncation.
+- Project input: deterministic session-preserving 6.5% hash bucket sample (`crc32(user_id|user_session) % 1000 < 65`), 7,149,352 events (2,760,346 in October; 4,389,006 in November); 12 events missing user/session identifiers excluded before selection.
+- Observed event types: `view` (104,335,509 raw), `cart` (3,955,446 raw), `purchase` (1,659,788 raw).
+- Fields: `event_time`, `event_type`, `product_id`, `category_id`, `category_code`, `brand`, `price`, `user_id`, `user_session`. Unlabeled (`labels_available = false`).
 
-## ULB/Worldline Credit Card Fraud Detection
-- Original card: https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud
-- Official TensorFlow tutorial documents the ULB/Worldline provenance and download: https://www.tensorflow.org/tutorials/structured_data/imbalanced_data
-- Download: https://storage.googleapis.com/download.tensorflow.org/data/creditcard.csv
-- Audited: 284,807 transactions, 492 fraud labels; September 2013 European cardholder transactions over approximately two days.
-- Numeric PCA features V1–V28, elapsed Time, Amount, binary Class. Exact calendar/user/merchant identifiers are unavailable. No calendar dates or identities are inferred.
+## 2. ULB / Worldline Credit Card Fraud Detection (September 2013)
+- Original dataset: https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud
+- TensorFlow provenance mirror: https://www.tensorflow.org/tutorials/structured_data/imbalanced_data
+- Direct file (`creditcard.csv`): https://storage.googleapis.com/download.tensorflow.org/data/creditcard.csv
+- Audited: 284,807 transactions, 492 fraud labels (0.1727%), spanning ~2 days of anonymized European cardholder activity (`V1`–`V28` PCA components, elapsed `Time`, `Amount`, binary `Class`).
 
-`results/source_audit.json` records the exact byte counts, download URLs, and SHA-256 hashes. Acquired for this course project on 12 October 2026. Raw files are excluded from the distributable package: rerun acquisition from the publishers, with attribution and review of current source terms before any further distribution. Do not interpret technical download access as a broad license grant. The included warehouse contains pseudonymous source-derived analytical records and is intended for this project's review; avoid public redistribution without checking source terms. No attempts to reidentify individuals are made.
+## 3. IEEE-CIS / Vesta E-Commerce Fraud Detection
+- Original competition: IEEE-CIS / Vesta Corporation real-world online card-not-present (CNP) e-commerce transactions (https://www.kaggle.com/c/ieee-fraud-detection).
+- Direct unauthenticated mirror:
+  - `ieee_train_transaction.csv`: https://huggingface.co/datasets/aliceczr/ieee-fraud-detection/resolve/main/train_transaction.csv
+  - `ieee_train_identity.csv`: https://huggingface.co/datasets/aliceczr/ieee-fraud-detection/resolve/main/train_identity.csv
+- Audited: 590,540 labeled e-commerce transactions, 20,663 fraud labels (3.499%) spanning ~182 days (`TransactionDT` 86,400–15,811,131 s), with 144,233 joined device/identity records (`DeviceType`, `DeviceInfo`, `id_01`–`id_38`), `ProductCD` (`W`, `C`, `R`, `H`, `S`), card network/type (`card1`–`card6`), billing region (`addr1`–`addr2`), and purchaser/recipient email domains (`P_emaildomain`, `R_emaildomain`).
+
+## 4. Sparkov Simulated Credit Card & Online-Merchant Transactions (2019–2020)
+- Generator provenance: Brandon Harris, Sparkov Data Generation (https://github.com/namebrandon/Sparkov).
+- Direct Parquet mirror (`sparkov_transactions.parquet`): https://huggingface.co/datasets/alenc123/credit-card-fraud/resolve/main/credit_card_transactions.parquet
+- Audited: 1,296,675 calendar-dated transactions, 7,506 fraud labels (0.579%), spanning `2019-01-01` to `2020-06-21` (including 139,179 transactions directly overlapping REES46 Oct–Nov 2019 on the conformed `dim_date`/`dim_time` dimensions), across 983 cardholders, 693 merchants, and 14 categories explicitly separating online e-commerce (`shopping_net`, `misc_net`, `grocery_net` — 206,282 rows) from physical point-of-sale (`*_pos`).
+- Privacy: direct PII (`cc_num`, `first`, `last`, `street`, `dob`) is dropped during staging; only SHA-256 `cardholder_hash`, city/state, and Haversine customer-to-merchant distance (`distance_km`) are retained.
+
+## 5. OpenML 45955 Card Transdata (Online-Order vs. Chip/PIN Behavioral Benchmark)
+- Provenance: OpenML ID 45955 (`Credit_Card_Fraud_` / `card_transdata.csv`, https://www.openml.org/d/45955).
+- Direct Parquet download (`card_transdata.parquet`): https://openml.org/datasets/0004/45955/dataset_45955.pq
+- Audited: 1,000,000 labeled transactions, 87,403 fraud labels (8.740%), explicitly capturing channel and card-security controls (`online_order`, `used_chip`, `used_pin_number`, `repeat_retailer`) alongside `distance_from_home`, `distance_from_last_transaction`, and `ratio_to_median_purchase_price`.
+
+`results/source_audit.json` records exact byte counts, download URLs, and SHA-256 hashes for all seven raw files. Raw archives are excluded from distributable artifacts; rerun `src/extract.py` to reacquire and verify them. No cross-source entity/user linkage is fabricated across datasets.

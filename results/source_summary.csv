@@ -1,0 +1,7 @@
+source_key,name,grain,labels_available,warehouse_rows,fraud_rows
+1,REES46 October 2019,observed clickstream event,False,2760346,
+2,ULB Worldline,anonymized card transaction (2-day PCA),True,284807,492.0
+3,REES46 November 2019,observed clickstream event,False,4389006,
+4,IEEE-CIS Vesta E-Commerce,online CNP checkout transaction,True,590540,20663.0
+5,Sparkov Card & Online Merchant,calendar-dated merchant transaction,True,1296675,7506.0
+6,OpenML 45955 Card Transdata,online vs chip/PIN behavioral transaction,True,1000000,87403.0
