@@ -28,6 +28,15 @@ def validate(c: duckdb.DuckDBPyConnection) -> dict:
         'orphan_ieee_dims': c.sql('SELECT count(*) FROM fact_ieee_transaction f LEFT JOIN dim_device d USING(device_key) LEFT JOIN dim_email_domain e USING(email_domain_key) LEFT JOIN dim_card_profile cp USING(card_profile_key) WHERE d.device_key IS NULL OR e.email_domain_key IS NULL OR cp.card_profile_key IS NULL').fetchone()[0],
         'orphan_sparkov_dims': c.sql('SELECT count(*) FROM fact_merchant_transaction f LEFT JOIN dim_merchant m USING(merchant_key) LEFT JOIN dim_cardholder ch USING(cardholder_key) LEFT JOIN dim_date d USING(date_key) WHERE m.merchant_key IS NULL OR ch.cardholder_key IS NULL OR d.date_key IS NULL').fetchone()[0],
         'duplicate_event_ids': c.sql('SELECT count(*) - count(DISTINCT source_event_id) FROM fact_event').fetchone()[0],
+        'duplicate_event_rows_rejected': c.sql('SELECT count(*) FROM rejected_duplicate_events').fetchone()[0],
+        'duplicate_ieee_rows_rejected': c.sql('SELECT count(*) FROM rejected_duplicate_ieee').fetchone()[0],
+        'duplicate_ieee_frauds_rejected': c.sql('SELECT coalesce(sum(is_fraud), 0) FROM rejected_duplicate_ieee').fetchone()[0],
+        'duplicate_sparkov_rows_rejected': c.sql('SELECT count(*) FROM rejected_duplicate_sparkov').fetchone()[0],
+        'duplicate_sparkov_frauds_rejected': c.sql('SELECT coalesce(sum(is_fraud), 0) FROM rejected_duplicate_sparkov').fetchone()[0],
+        'duplicate_source_rows_rejected': c.sql('SELECT (SELECT count(*) FROM rejected_duplicate_events) + (SELECT count(*) FROM rejected_duplicate_ieee) + (SELECT count(*) FROM rejected_duplicate_sparkov)').fetchone()[0],
+        'outlier_source_count': c.sql('SELECT count(*) FROM quality_outlier_audit').fetchone()[0],
+        'outlier_rows_flagged': c.sql('SELECT sum(outlier_rows) FROM quality_outlier_audit').fetchone()[0],
+        'outlier_rows_persisted': c.sql('SELECT count(*) FROM quality_outlier_rows').fetchone()[0],
         'invalid_scd_assignment': c.sql(
             'SELECT count(*) FROM fact_event f JOIN dim_product p USING(product_key) '
             'WHERE (f.event_ts, f.source_event_id) < (p.effective_ts, p.effective_event_id) '
@@ -39,10 +48,12 @@ def validate(c: duckdb.DuckDBPyConnection) -> dict:
         'repeated_same_second': c.sql('SELECT sum(repeated_same_second) FROM fact_event').fetchone()[0],
     }
     profile = json.loads((ROOT / 'results/staging_quality.json').read_text())
-    assert checks['event_count'] == profile['valid_rows']
+    assert checks['event_count'] == profile['valid_rows'] - checks['duplicate_event_rows_rejected']
     assert checks['card_count'] == 284807 and checks['fraud_count'] == 492
-    assert checks['ieee_count'] == 590540 and checks['ieee_fraud_count'] == 20663
-    assert checks['sparkov_count'] == 1296675 and checks['sparkov_fraud_count'] == 7506
+    assert checks['ieee_count'] == 590540 - checks['duplicate_ieee_rows_rejected']
+    assert checks['ieee_fraud_count'] == 20663 - checks['duplicate_ieee_frauds_rejected']
+    assert checks['sparkov_count'] == 1296675 - checks['duplicate_sparkov_rows_rejected']
+    assert checks['sparkov_fraud_count'] == 7506 - checks['duplicate_sparkov_frauds_rejected']
     assert checks['behavior_count'] == 1000000 and checks['behavior_fraud_count'] == 87403
     for k in [
         'orphan_product', 'orphan_session', 'orphan_ieee_dims',
@@ -50,6 +61,8 @@ def validate(c: duckdb.DuckDBPyConnection) -> dict:
         'invalid_scd_assignment', 'current_version_errors',
     ]:
         assert checks[k] == 0, f'{k} failed: {checks[k]}'
+    assert checks['outlier_source_count'] == 5
+    assert checks['outlier_rows_flagged'] == checks['outlier_rows_persisted']
     return checks
 
 

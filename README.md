@@ -17,10 +17,18 @@ This repository implements an end-to-end data warehouse, OLAP benchmark suite, a
 .venv/bin/python src/demo.py --query 1
 .venv/bin/python src/demo.py --query 4
 .venv/bin/python src/demo.py --query 5
+.venv/bin/python src/demo.py --query 6
+.venv/bin/python src/demo.py --query 7
+.venv/bin/python src/demo.py --query 8
+.venv/bin/python src/demo.py --query 9
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
 ## Full reproduction
+
+The full run performs source-keyed deduplication where stable source IDs exist and writes a 1.5×IQR outlier audit; flagged tails are retained for review, not removed. Fraud model selection tunes logistic-regression C on train-only cross-validation and records model-scaling and training-latency measurements. `src/figures.py` then emits confusion-matrix, loss-curve, tuning, feature-importance, scaling, and mining-latency figures from those measured artifacts. See [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the architecture, evaluation protocol, and proposal fields that still require team confirmation.
+
+The checked-in result snapshots and `report/main.tex` are from an earlier run; the raw datasets are not included. Rerun the full pipeline to produce refreshed deduplication/outlier counts, nine-query benchmarks, tuned-model metrics, figures, and the final report.
 
 ```bash
 .venv/bin/python src/run_pipeline.py

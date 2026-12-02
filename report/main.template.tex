@@ -55,7 +55,7 @@ Conformed \code{dim\_date} (537 dates) and \code{dim\_time} (1,440 minutes) unif
 \begin{tabular}{lrrrr}\toprule Query & Native & + indexes & Date partitions & Rows\\\midrule
 @@BENCH@@
 \bottomrule\end{tabular}\end{table}
-\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{benchmarks.pdf}\caption{Five OLAP queries across native, indexed, and 61-day Parquet storage strategies.}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{benchmarks.pdf}\caption{Nine OLAP queries across native, indexed, and 61-day Parquet storage strategies.}\end{figure}
 @@BENCHINTERPRET@@
 
 \section{Multi-Source Mining and Fraud Benchmarks}
@@ -70,7 +70,7 @@ Session features (18 metrics) use temporal splits across Oct--Nov 2019: train be
 @@CLUSTERINTERPRET@@
 
 \subsection{Cross-domain labeled fraud benchmarks}
-We evaluate Isolation Forest, balanced Logistic Regression, Random Forest, HistGradientBoosting, and a naive baseline across all four labeled fraud domains (60/20/20 chronological splits for ULB, IEEE-CIS, and Sparkov; stratified 60/20/20 for OpenML 45955) with train-only median imputation/scaling and validation-only F1 threshold selection.
+We evaluate Isolation Forest, balanced Logistic Regression, Random Forest, HistGradientBoosting, and a naive baseline across all four labeled fraud domains (60/20/20 chronological splits for ULB, IEEE-CIS, and Sparkov; stratified 60/20/20 for OpenML 45955) with train-only median imputation/scaling and validation-only F1 threshold selection. Logistic-regression regularization is selected from $C\in\{0.1,1,10\}$ by three-fold average-precision cross-validation on training data only (temporal folds for chronological sources and stratified folds for OpenML); validation data sets the decision threshold and the test set is held out for final metrics. Logistic regression minimizes binary cross-entropy with an $L_2$ penalty, $-\sum_i[y_i\log p_i+(1-y_i)\log(1-p_i)]+\lambda\|w\|_2^2$, where $p_i=\sigma(w^Tx_i+b)$. Tree and isolation models keep fixed settings for baseline comparison.
 
 \begin{table}[t]\centering\caption{Multi-source labeled fraud test benchmarks}\label{tab:multifraud}\scriptsize
 \resizebox{\columnwidth}{!}{\begin{tabular}{llrrrrr}\toprule
@@ -79,12 +79,18 @@ Dataset & Model & AP & ROC-AUC & Precision & Recall & F1\\\midrule
 \bottomrule\end{tabular}}\end{table}
 
 \begin{figure}[t]\centering\includegraphics[width=\columnwidth]{pr_multi.pdf}\caption{Precision--recall curves across all four labeled fraud benchmarks.}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{confusion_matrices.pdf}\caption{Held-out confusion matrices for the classifier selected by validation average precision per labeled dataset.}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{model_tuning.pdf}\caption{Train-only three-fold cross-validation scores for logistic-regression regularization candidates.}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{model_scaling.pdf}\caption{Measured logistic-regression fit time at 25\%, 50\%, and 100\% of each dataset's training split.}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{mining_latency.pdf}\caption{Single-host model training latency; values exclude feature extraction and cross-validation search time.}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{feature_importance.pdf}\caption{Top Random Forest mean-decrease-in-impurity features per dataset; this global measure is not causal and can favor high-cardinality features.}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{model_loss_curves.pdf}\caption{HistGradientBoosting training and internal-validation log loss by boosting iteration.}\end{figure}
 
 Subgroup analyses confirm strong channel effects: in IEEE-CIS, mobile product \code{C} reaches 13.1\% fraud rate (and desktop HistGradientBoosting reaches AP 0.728 vs. 0.117 when device identity is missing); in Sparkov, \code{shopping\_net} (1.76\%) and \code{misc\_net} (1.45\%) top all categories, and warehouse-engineered rolling 1h/24h velocity and amount z-scores enable HistGradientBoosting to reach AP 0.965 (0.980 on \code{*\_net} online transactions); in OpenML 45955, \code{online\_order=1} without chip/PIN carries 16.02\% fraud vs. 0.008\% for chip+PIN in-person transactions.
 @@BOOTSTRAP@@
 
 \section{Limitations and Reproducibility}
-All scripts, SQL DDL/queries, contract tests, and snapshots are reproducible via \code{src/run\_pipeline.py}. Key limitations remain: REES46 still lacks ground-truth fraud labels, IEEE-CIS exhibits stronger temporal concept drift over 182 days (best AP 0.443) than Sparkov or OpenML synthetic/simulated benchmarks, and DuckDB executes on a single host rather than a distributed cluster.
+All scripts, SQL DDL/queries, contract tests, and snapshots are reproducible via \code{src/run\_pipeline.py}; repository-supported design and proposed milestones are documented in \code{docs/PROJECT\_PLAN.md}, with team ownership and actual course submissions left for the team to confirm. Key limitations remain: REES46 still lacks ground-truth fraud labels, IEEE-CIS exhibits stronger temporal concept drift over 182 days (best AP 0.443) than Sparkov or OpenML synthetic/simulated benchmarks, and DuckDB executes on a single host rather than a distributed cluster.
 
 \begin{thebibliography}{9}
 \bibitem{assignment} Mahidol University, ``ITCS544 Term Project Assignment,'' Term 1, 2026.

@@ -62,9 +62,67 @@ class BoundaryContracts(unittest.TestCase):
 
     def test_query_result_parity(self):
         b = json.loads((ROOT / 'results/benchmarks.json').read_text())
-        self.assertEqual(len(b), 15)
-        for q in {x['query'] for x in b}:
+        queries = {x['query'] for x in b}
+        self.assertEqual(len(b), len(queries) * 3)
+        for q in queries:
             self.assertEqual(len({x['result_sha256'] for x in b if x['query'] == q}), 1, q)
+
+    def test_olap_operations_are_declared(self):
+        queries = {path.stem: path.read_text() for path in (ROOT / 'sql').glob('q*.sql')}
+        self.assertEqual(len(queries), 9)
+        self.assertIn('CUBE', queries['q6_cube'].upper())
+        self.assertIn('GROUPING SETS', queries['q7_drilldown'].upper())
+        self.assertIn('FILTER (WHERE', queries['q8_event_type_pivot'])
+        self.assertIn('event_type IN', queries['q9_slice_dice'])
+
+        c = duckdb.connect()
+        c.execute('CREATE TABLE fact_event(event_date DATE, date_key INTEGER, product_key INTEGER, event_type_key INTEGER, price DOUBLE, source_event_id INTEGER)')
+        c.execute('CREATE TABLE dim_date(date_key INTEGER, iso_week INTEGER, year INTEGER, month INTEGER)')
+        c.execute('CREATE TABLE dim_product(product_key INTEGER, product_id INTEGER, category_key INTEGER, brand_key INTEGER)')
+        c.execute('CREATE TABLE dim_category(category_key INTEGER, category_code VARCHAR, group_key INTEGER)')
+        c.execute('CREATE TABLE dim_category_group(group_key INTEGER, group_name VARCHAR)')
+        c.execute('CREATE TABLE dim_event_type(event_type_key INTEGER, event_type VARCHAR)')
+        c.execute("INSERT INTO fact_event VALUES (DATE '2019-11-17', 20191117, 1, 1, 1.0, 1), (DATE '2019-11-17', 20191117, 1, 3, 5.0, 2)")
+        c.execute("INSERT INTO dim_date VALUES (20191117, 46, 2019, 11)")
+        c.execute('INSERT INTO dim_product VALUES (1, 10, 1, 1)')
+        c.execute("INSERT INTO dim_category VALUES (1, 'electronics.phone', 1)")
+        c.execute("INSERT INTO dim_category_group VALUES (1, 'electronics')")
+        c.execute("INSERT INTO dim_event_type VALUES (1, 'view'), (3, 'purchase')")
+        for name in ('q6_cube', 'q7_drilldown', 'q8_event_type_pivot', 'q9_slice_dice'):
+            with self.subTest(query=name):
+                c.sql(queries[name]).fetchall()
+
+        warehouse_sql = (ROOT / 'sql/warehouse.sql').read_text()
+        for source_key in ('source_key, source_row', 'PARTITION BY transaction_id', 'PARTITION BY trans_num'):
+            self.assertIn(source_key, warehouse_sql)
+        outlier_start = warehouse_sql.index('CREATE TEMP TABLE quality_metric_values AS')
+        outlier_sql = warehouse_sql[outlier_start:]
+        for source, value in (
+            ('fact_event', 'price'),
+            ('fact_card_transaction', 'amount'),
+            ('fact_ieee_transaction', 'amount'),
+            ('fact_merchant_transaction', 'amount'),
+            ('fact_card_behavior', 'ratio_to_median_purchase_price'),
+        ):
+            self.assertIn(f'FROM {source}', outlier_sql)
+            self.assertIn(value, outlier_sql)
+        c.execute('DELETE FROM fact_event')
+        c.execute('CREATE TABLE fact_card_transaction(transaction_key INTEGER, amount DOUBLE)')
+        c.execute('CREATE TABLE fact_ieee_transaction(transaction_key INTEGER, amount DOUBLE)')
+        c.execute('CREATE TABLE fact_merchant_transaction(transaction_key INTEGER, amount DOUBLE)')
+        c.execute('CREATE TABLE fact_card_behavior(transaction_key INTEGER, ratio_to_median_purchase_price DOUBLE)')
+        c.execute('INSERT INTO fact_event(source_event_id, price) VALUES (1, 1), (2, 1), (3, 1), (4, 100)')
+        c.execute('INSERT INTO fact_card_transaction VALUES (1, 1), (2, 1), (3, 1), (4, 100)')
+        c.execute('INSERT INTO fact_ieee_transaction VALUES (1, 1), (2, 1), (3, 1), (4, 100)')
+        c.execute('INSERT INTO fact_merchant_transaction VALUES (1, 1), (2, 1), (3, 1), (4, 100)')
+        c.execute('INSERT INTO fact_card_behavior VALUES (1, 1), (2, 1), (3, 1), (4, 100)')
+        for statement in duckdb.extract_statements(outlier_sql):
+            c.execute(statement)
+        self.assertEqual(c.sql('SELECT count(*) FROM quality_outlier_audit').fetchone()[0], 5)
+        self.assertEqual(c.sql('SELECT sum(outlier_rows) FROM quality_outlier_audit').fetchone()[0], 5)
+        self.assertEqual(c.sql('SELECT count(*) FROM quality_outlier_rows').fetchone()[0], 5)
+        self.assertEqual(c.sql('SELECT count(record_key) FROM quality_outlier_rows').fetchone()[0], 5)
+        c.close()
 
 
 if __name__ == '__main__':

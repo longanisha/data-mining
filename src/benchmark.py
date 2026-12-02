@@ -1,4 +1,4 @@
-"""Measure the five OLAP queries across native, secondary-indexed, and date-partitioned Parquet strategies."""
+"""Measure the OLAP queries across native, indexed, and date-partitioned Parquet strategies."""
 import hashlib
 import json
 import os

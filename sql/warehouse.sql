@@ -14,22 +14,27 @@ INSERT INTO dim_source VALUES
     (6, 'OpenML 45955 Card Transdata', 'online vs chip/PIN behavioral transaction', true);
 
 -- Stage clickstream events and quarantine any invalid records.
-CREATE TEMP TABLE e AS
+CREATE TEMP TABLE e_ranked AS
 SELECT source_key, source_row, source_event_id, event_ts, event_type, product_id,
        coalesce(category_id, -1) AS category_id, category_code, brand, price,
-       user_id, user_session, brand_missing, category_missing
+       user_id, user_session, brand_missing, category_missing,
+       row_number() OVER (PARTITION BY source_key, source_row ORDER BY source_event_id) AS source_rank
 FROM read_parquet('data/staging/events/*.parquet')
 WHERE is_valid;
 
 CREATE TABLE rejected_events AS
 SELECT * FROM read_parquet('data/staging/events/*.parquet') WHERE NOT is_valid;
+CREATE TABLE rejected_duplicate_events AS SELECT * EXCLUDE (source_rank) FROM e_ranked WHERE source_rank > 1;
+CREATE TEMP TABLE e AS SELECT * EXCLUDE (source_rank) FROM e_ranked WHERE source_rank = 1;
 
 -- Stage calendar-dated Sparkov transactions to conform calendar dimensions.
-CREATE TEMP TABLE sp AS
-SELECT * FROM read_parquet('data/staging/sparkov/*.parquet') WHERE is_valid;
-
+CREATE TEMP TABLE sp_ranked AS
+SELECT *, row_number() OVER (PARTITION BY trans_num ORDER BY unix_time, trans_ts) AS source_rank
+FROM read_parquet('data/staging/sparkov/*.parquet') WHERE is_valid;
 CREATE TABLE rejected_sparkov AS
 SELECT * FROM read_parquet('data/staging/sparkov/*.parquet') WHERE NOT is_valid;
+CREATE TABLE rejected_duplicate_sparkov AS SELECT * EXCLUDE (source_rank) FROM sp_ranked WHERE source_rank > 1;
+CREATE TEMP TABLE sp AS SELECT * EXCLUDE (source_rank) FROM sp_ranked WHERE source_rank = 1;
 
 -- Version product descriptive state in observed event order across Oct+Nov 2019.
 CREATE TEMP TABLE changes AS
@@ -227,8 +232,11 @@ FROM card;
 INSERT INTO card_outcome SELECT transaction_key, is_fraud FROM card;
 
 -- Domain 3: IEEE-CIS Vesta real-world e-commerce CNP transactions.
-CREATE TEMP TABLE ie AS
-SELECT * FROM read_parquet('data/staging/ieee/*.parquet') WHERE is_valid;
+CREATE TEMP TABLE ie_ranked AS
+SELECT *, row_number() OVER (PARTITION BY transaction_id ORDER BY transaction_id) AS source_rank
+FROM read_parquet('data/staging/ieee/*.parquet') WHERE is_valid;
+CREATE TABLE rejected_duplicate_ieee AS SELECT * EXCLUDE (source_rank) FROM ie_ranked WHERE source_rank > 1;
+CREATE TEMP TABLE ie AS SELECT * EXCLUDE (source_rank) FROM ie_ranked WHERE source_rank = 1;
 
 CREATE TABLE dim_device(
     device_key BIGINT PRIMARY KEY,
@@ -434,3 +442,41 @@ INSERT INTO metadata_measure VALUES
     ('fraud_label_sparkov', 'Sparkov is_fraud label across calendar dates 2019-2020', 5),
     ('behavior_price_ratio', 'OpenML 45955 ratio_to_median_purchase_price for online vs chip/PIN behavior', 6),
     ('fraud_label_behavior', 'OpenML 45955 binary fraud label', 6);
+
+-- Flag extreme numeric tails with the 1.5-IQR rule; retain all rows because fraud may be rare but valid.
+CREATE TEMP TABLE quality_metric_values AS
+SELECT 'rees46_price' AS source_name, source_event_id::VARCHAR AS record_key, price::DOUBLE AS value FROM fact_event
+UNION ALL SELECT 'ulb_amount', transaction_key::VARCHAR, amount FROM fact_card_transaction
+UNION ALL SELECT 'ieee_amount', transaction_key::VARCHAR, amount FROM fact_ieee_transaction
+UNION ALL SELECT 'sparkov_amount', transaction_key::VARCHAR, amount FROM fact_merchant_transaction
+UNION ALL SELECT 'card_transdata_ratio', transaction_key::VARCHAR, ratio_to_median_purchase_price FROM fact_card_behavior;
+
+CREATE TEMP TABLE quality_metric_bounds AS
+SELECT source_name, quantile_cont(value, 0.25) AS q1, quantile_cont(value, 0.75) AS q3
+FROM quality_metric_values
+WHERE value IS NOT NULL AND isfinite(value)
+GROUP BY source_name;
+
+CREATE TABLE quality_outlier_audit AS
+SELECT v.source_name, b.q1, b.q3,
+       b.q1 - 1.5 * (b.q3 - b.q1) AS lower_fence,
+       b.q3 + 1.5 * (b.q3 - b.q1) AS upper_fence,
+       count(*) FILTER (WHERE v.value < b.q1 - 1.5 * (b.q3 - b.q1)
+                         OR v.value > b.q3 + 1.5 * (b.q3 - b.q1)) AS outlier_rows,
+       count(*) AS examined_rows,
+       '1.5*IQR; flagged for review, not removed' AS policy
+FROM quality_metric_values v
+JOIN quality_metric_bounds b USING (source_name)
+WHERE v.value IS NOT NULL AND isfinite(v.value)
+GROUP BY v.source_name, b.q1, b.q3;
+
+CREATE TABLE quality_outlier_rows AS
+SELECT v.source_name, v.record_key, v.value,
+       b.q1 - 1.5 * (b.q3 - b.q1) AS lower_fence,
+       b.q3 + 1.5 * (b.q3 - b.q1) AS upper_fence,
+       '1.5*IQR; flagged for review, not removed' AS policy
+FROM quality_metric_values v
+JOIN quality_metric_bounds b USING (source_name)
+WHERE v.value IS NOT NULL AND isfinite(v.value)
+  AND (v.value < b.q1 - 1.5 * (b.q3 - b.q1)
+       OR v.value > b.q3 + 1.5 * (b.q3 - b.q1));

@@ -145,6 +145,97 @@ def plots() -> None:
     plt.close()
 
 
+def evaluation_plots() -> None:
+    fb = json.loads((ROOT / 'results/fraud_benchmarks.json').read_text())['datasets']
+    ds_meta = [
+        ('ulb_card', 'ULB/Worldline'),
+        ('ieee_cis', 'IEEE-CIS'),
+        ('sparkov_merchant', 'Sparkov'),
+        ('card_transdata', 'OpenML 45955'),
+    ]
+    fig, axs = plt.subplots(2, 2, figsize=(7.0, 5.2))
+    for ax, (ds_key, title) in zip(axs.ravel(), ds_meta):
+        candidates = [m for m in fb[ds_key]['metrics'] if 'confusion_tn_fp_fn_tp' in m and not m['model'].endswith('baseline')]
+        best = max(candidates, key=lambda m: m['validation_average_precision'])
+        tn, fp, fn, tp = best['confusion_tn_fp_fn_tp']
+        matrix = [[tn, fp], [fn, tp]]
+        image = ax.imshow(matrix, cmap='Blues')
+        ax.set_title(f"{title}: {best['model'].replace('_', ' ')}", fontsize=8)
+        ax.set_xticks([0, 1], labels=['Predicted 0', 'Predicted 1'], fontsize=7)
+        ax.set_yticks([0, 1], labels=['Actual 0', 'Actual 1'], fontsize=7)
+        threshold = max(max(row) for row in matrix) / 2
+        for i, row in enumerate(matrix):
+            for j, value in enumerate(row):
+                ax.text(j, i, f'{value:,}', ha='center', va='center', color='white' if value > threshold else 'black', fontsize=8)
+    fig.tight_layout()
+    fig.savefig(OUT / 'confusion_matrices.pdf')
+    plt.close(fig)
+
+    tuning = pd.read_csv(ROOT / 'results/model_tuning.csv')
+    fig, ax = plt.subplots(figsize=(4.5, 3.0))
+    for dataset, frame in tuning.groupby('dataset'):
+        frame = frame.sort_values('C')
+        ax.errorbar(frame['C'], frame['mean_average_precision'], yerr=frame['std_average_precision'], marker='o', capsize=3, label=dataset)
+    ax.set_xscale('log')
+    ax.set(xlabel='Logistic-regression C', ylabel='Train-only CV average precision', title='Three-fold model selection')
+    ax.legend(fontsize=7, frameon=False)
+    fig.tight_layout()
+    fig.savefig(OUT / 'model_tuning.pdf')
+    plt.close(fig)
+
+    scaling = pd.read_csv(ROOT / 'results/model_scaling.csv')
+    fig, ax = plt.subplots(figsize=(4.5, 3.0))
+    for dataset, frame in scaling.groupby('dataset'):
+        frame = frame.sort_values('training_rows')
+        ax.plot(frame['training_rows'], frame['fit_seconds'], marker='o', label=dataset)
+    ax.set(xlabel='Training rows', ylabel='Logistic-regression fit seconds', title='Measured model fit scaling')
+    ax.legend(fontsize=7, frameon=False)
+    fig.tight_layout()
+    fig.savefig(OUT / 'model_scaling.pdf')
+    plt.close(fig)
+
+    latency = []
+    for ds_key, _ in ds_meta:
+        for item in fb[ds_key]['metrics']:
+            if item['model'] in ('isolation_forest', 'logistic_regression', 'random_forest', 'hist_gradient_boosting'):
+                latency.append({'dataset': ds_key, 'model': item['model'], 'seconds': item['training_seconds']})
+    latency_df = pd.DataFrame(latency)
+    pivot = latency_df.pivot(index='dataset', columns='model', values='seconds')
+    ax = pivot.plot.bar(figsize=(6.0, 3.2), rot=15)
+    ax.set(ylabel='Training seconds (log scale)', xlabel='Dataset', title='Model training latency')
+    ax.set_yscale('log')
+    ax.legend(fontsize=7, frameon=False)
+    plt.tight_layout()
+    plt.savefig(OUT / 'mining_latency.pdf')
+    plt.close()
+
+    importance = pd.read_csv(ROOT / 'results/model_feature_importance.csv')
+    fig, axs = plt.subplots(2, 2, figsize=(7.0, 6.0))
+    for ax, (ds_key, title) in zip(axs.ravel(), ds_meta):
+        frame = importance[importance['dataset'].eq({'ulb_card': 'ulb', 'ieee_cis': 'ieee', 'sparkov_merchant': 'sparkov', 'card_transdata': 'behavior'}[ds_key])].nlargest(10, 'importance').sort_values('importance')
+        ax.barh(frame['feature'], frame['importance'], color='#216b82')
+        ax.set_title(title, fontsize=8)
+        ax.tick_params(axis='y', labelsize=6)
+        ax.set_xlabel('Random-forest impurity importance', fontsize=7)
+    fig.tight_layout()
+    fig.savefig(OUT / 'feature_importance.pdf')
+    plt.close(fig)
+
+    loss_curves = pd.read_csv(ROOT / 'results/model_loss_curves.csv')
+    fig, axs = plt.subplots(2, 2, figsize=(7.0, 5.2))
+    for ax, (ds_key, title) in zip(axs.ravel(), ds_meta):
+        frame = loss_curves[loss_curves['dataset'].eq({'ulb_card': 'ulb', 'ieee_cis': 'ieee', 'sparkov_merchant': 'sparkov', 'card_transdata': 'behavior'}[ds_key])]
+        ax.plot(frame['iteration'], frame['train_log_loss'], label='Train')
+        ax.plot(frame['iteration'], frame['validation_log_loss'], label='Internal validation')
+        ax.set_title(title, fontsize=8)
+        ax.set(xlabel='Boosting iteration', ylabel='Log loss')
+        ax.legend(fontsize=6, frameon=False)
+    fig.tight_layout()
+    fig.savefig(OUT / 'model_loss_curves.pdf')
+    plt.close(fig)
+
+
 if __name__ == '__main__':
     diagram()
     plots()
+    evaluation_plots()

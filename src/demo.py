@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument('--query', type=int, choices=range(1, 6))
+    p.add_argument('--query', type=int, choices=range(1, 10))
     a = p.parse_args()
     os.chdir(ROOT)
     c = duckdb.connect('data/warehouse.duckdb', read_only=True)
