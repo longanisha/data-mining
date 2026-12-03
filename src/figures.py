@@ -255,7 +255,82 @@ def evaluation_plots() -> None:
         plt.close(fig)
 
 
+def sources_overview() -> None:
+    """Render a presentation-ready 5-source comparison table for Part 1 demos."""
+    fig, ax = plt.subplots(figsize=(12.2, 4.7))
+    ax.set_position([0.02, 0.10, 0.96, 0.76])
+    ax.axis('off')
+    fig.suptitle(
+        'Five Complementary Public Datasets (113.12M Raw Scanned -> 10.32M Warehouse Records)',
+        fontsize=11.5, weight='bold', y=0.95, color='#1b3644',
+    )
+    cols = ['Dataset', 'Scale & Time Span', 'Labels & Key Features', 'Role in Warehouse & Mining']
+    rows = [
+        [
+            'REES46 Clickstream\n(Sources 1 & 3)',
+            '109.95M raw -> 7.15M sampled\n1.53M visits | 61 days (Oct-Nov 2019)',
+            'Unlabeled (view / cart / purchase)\nprice, category_code, brand, session',
+            'Core fact_event, SCD2 catalog (156k vers.),\nOLAP Q1-Q9, clustering & anomaly triage',
+        ],
+        [
+            'ULB / Worldline\n(Source 2)',
+            '284,807 transactions\n~48 hours (2 days, Sep 2013)',
+            '492 frauds (0.173%)\nV1-V28 PCA, Time, Amount',
+            'Phase 2 baseline continuity\n(fact_card_transaction + card_outcome)',
+        ],
+        [
+            'IEEE-CIS / Vesta\n(Source 4)',
+            '590,540 checkouts (144k w/ ID)\n~182 days',
+            '20,663 frauds (3.50%)\nProductCD, DeviceType, email, C/D/M/V',
+            'Real-world CNP temporal drift &\ndevice-identity subgroup benchmark',
+        ],
+        [
+            'Sparkov Merchant\n(Source 5)',
+            '1,296,675 tx (139k Oct-Nov 2019)\nJan 2019 - Jun 2020',
+            '7,506 frauds (0.579%)\n*_net vs *_pos, distance_km, PII hashed',
+            'Shares dim_date / dim_time w/ REES46;\n1h / 24h velocity & z-score benchmark',
+        ],
+        [
+            'OpenML 45955\n(Source 6)',
+            '1,000,000 transactions\nStatic behavioral snapshot',
+            '87,403 frauds (8.74%)\nonline_order, chip, PIN, price_ratio',
+            'Channel vs. chip/PIN control contrast &\nexact 2^7 coalition Shapley attribution',
+        ],
+    ]
+    tbl = ax.table(
+        cellText=rows,
+        colLabels=cols,
+        colWidths=[0.16, 0.27, 0.28, 0.29],
+        loc='center',
+        bbox=[0.0, 0.0, 1.0, 1.0],
+        cellLoc='left',
+        colLoc='left',
+    )
+    tbl.auto_set_font_size(False)
+    tbl.set_fontsize(7.6)
+    for (r, c), cell in tbl.get_celld().items():
+        cell.set_edgecolor('#b7c9d4')
+        cell.set_linewidth(0.75)
+        cell.PAD = 0.04
+        if r == 0:
+            cell.set_facecolor('#216b82')
+            cell.set_text_props(weight='bold', color='white', fontsize=8.3)
+        else:
+            cell.set_facecolor('#edf4f8' if r % 2 == 1 else '#ffffff')
+            if c == 0:
+                cell.set_text_props(weight='bold', color='#1b3644')
+    fig.text(
+        0.02, 0.03,
+        'Strict provenance: 6 governed dim_source entries; zero fabricated cross-source user joins; fraud labels isolated in 1:1 outcome tables.',
+        fontsize=7.8, color='#385569',
+    )
+    fig.savefig(OUT / 'sources_overview.pdf')
+    fig.savefig(OUT / 'sources_overview.png', dpi=220)
+    plt.close(fig)
+
+
 if __name__ == '__main__':
     diagram()
+    sources_overview()
     plots()
     evaluation_plots()

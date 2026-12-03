@@ -24,7 +24,13 @@ docker compose --profile demo run --rm demo python src/demo.py --query 9
 ## Minute-by-Minute Live Presentation Script
 
 ### 1. Multi-Dataset Rationale & Architecture (0:00–1:30)
-- **Files to open**: `docs/SOURCES.md` and `report/erd.pdf`
+- **Files to open**: `report/sources_overview.pdf` (or top table in `docs/SOURCES.md`) and `report/erd.pdf`
+- **Quick 5-source slide summary**:
+  - **REES46 Oct+Nov 2019** (`109.95M` raw → `7.15M` sampled, `61` days): Unlabeled clickstream; SCD2 catalog + OLAP Q1–Q9 + session clustering/anomaly triage.
+  - **ULB / Worldline** (`284,807` rows, `492` frauds, `2` days): Anonymized PCA baseline continuity.
+  - **IEEE-CIS / Vesta** (`590,540` rows, `20,663` frauds, `~182` days): Real-world CNP e-commerce drift & device/email semantics.
+  - **Sparkov Merchant** (`1,296,675` rows, `7,506` frauds, `2019-01`–`2020-06`): Overlaps Oct–Nov 2019 (`139,179` rows) on conformed `dim_date`/`dim_time`; `*_net` vs `*_pos` & rolling velocity.
+  - **OpenML 45955** (`1,000,000` rows, `87,403` frauds): `online_order` vs `used_chip`/`used_pin_number` security controls & exact Shapley.
 - **Talking points**:
   - Our Phase 2 prototype coupled unlabeled 1-month REES46 clickstreams with a 2-day anonymized ULB card dataset.
   - We expanded to **5 complementary datasets (7 SHA-256 pinned files, 113.12M raw rows → 10.32M warehouse rows)**:

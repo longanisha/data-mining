@@ -2,6 +2,18 @@
 
 This multi-source analytical warehouse integrates **five complementary public datasets (seven pinned source files)** covering both large-scale multi-month e-commerce behavioral clickstreams and four distinct labeled transaction-fraud benchmarks.
 
+## Quick Comparison (5 Sources)
+
+| Dataset | Scale & Time Span | Labels & Key Features | Role in Warehouse & Mining |
+|---|---|---|---|
+| **REES46 Clickstream** | `109,950,743` raw → `7,149,352` sampled (`1,529,675` visits); `61` days (`2019-10-01`–`2019-11-30`) | **Unlabeled**; `view`/`cart`/`purchase`, `price`, `category_code`, `brand`, `user_session` | Core behavioral fact (`fact_event`), SCD Type 2 catalog (`156,033` versions), OLAP Q1–Q9, session clustering & anomaly triage |
+| **ULB / Worldline Card** | `284,807` transactions; `~48 hours` (2 days) | **`492` frauds (`0.173%`)**; anonymized `V1`–`V28` PCA, `Time`, `Amount` | Phase 2 baseline continuity (`fact_card_transaction` + separated `card_outcome`) |
+| **IEEE-CIS / Vesta E-Comm.** | `590,540` checkouts (`144,233` w/ identity); `~182 days` | **`20,663` frauds (`3.50%`)**; `ProductCD`, `DeviceType`/`Info`, email domains, `card1`–`card6`, `C/D/M/id/V` | Real-world CNP e-commerce temporal drift & device-identity subgroup benchmark (`fact_ieee_transaction`) |
+| **Sparkov Merchant** | `1,296,675` transactions; `2019-01-01`–`2020-06-21` (`139,179` overlap Oct–Nov 2019) | **`7,506` frauds (`0.579%`)**; `*_net` online vs `*_pos`, `distance_km`, PII hashed | Conformed `dim_date`/`dim_time` partner to REES46; longitudinal `1h`/`24h` velocity & z-score benchmark (`fact_merchant_transaction`) |
+| **OpenML 45955 Transdata** | `1,000,000` transactions; static behavioral snapshot | **`87,403` frauds (`8.74%`)**; `online_order`, `used_chip`, `used_pin_number`, `ratio_to_median_purchase_price` | Online-order vs. chip/PIN control contrast & exact $2^7$ Shapley attribution benchmark (`fact_card_behavior`) |
+
+**Total:** `113,122,765` raw records scanned → `10,321,374` warehouse fact records across `6` governed `dim_source` entries (`0` fabricated cross-source user joins).
+
 ## 1. REES46 Marketplace Clickstream (October & November 2019)
 - Publisher: REES46; official catalog https://data.rees46.com/ and https://rees46.com/en/datasets
 - Direct files:
