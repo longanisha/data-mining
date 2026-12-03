@@ -1,6 +1,7 @@
 """Contract tests for session boundaries, SCD ordering, multi-source warehouse integrity, and query parity."""
 import json
 import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -163,6 +164,16 @@ class BoundaryContracts(unittest.TestCase):
         self.assertTrue((ROOT / 'docker-compose.yml').exists())
         self.assertTrue((ROOT / 'dags/final_pipeline.py').exists())
         self.assertTrue((ROOT / 'src/datasets.py').exists())
+
+        res = subprocess.run(
+            [sys.executable, str(ROOT / 'src/demo.py'), '--snapshot', '--query', '9'],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertIn('SNAPSHOT DEMO MODE', res.stdout)
+        self.assertIn('q9_slice_dice.sql', res.stdout)
 
 
 if __name__ == '__main__':

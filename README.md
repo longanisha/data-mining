@@ -10,15 +10,18 @@ This repository implements an end-to-end data warehouse, OLAP benchmark suite, a
 4. **Sparkov Credit-Card & Online Merchant** — `sparkov_transactions.parquet`: `1,296,675` calendar-dated transactions (`2019-01-01` to `2020-06-21`, including `139,179` rows overlapping REES46 Oct–Nov 2019 on conformed `dim_date`/`dim_time`), `7,506` frauds across `*_net` online and `*_pos` channels.
 5. **OpenML 45955 Card Transdata** — `card_transdata.parquet`: `1,000,000` transactions, `87,403` frauds contrasting `online_order` vs. `used_chip` and `used_pin_number`.
 
-## Quick live demo (no downloads required)
+## Quick live demo (works both with full DB and zero-download snapshot)
 
 ```bash
 .venv/bin/python src/demo.py
+.venv/bin/python src/demo.py --snapshot
 .venv/bin/python src/demo.py --query 1
-.venv/bin/python src/demo.py --query 4
-.venv/bin/python src/demo.py --query 5
+.venv/bin/python src/demo.py --query 6
+.venv/bin/python src/demo.py --query 9
 .venv/bin/python -m unittest discover -s tests -v
 ```
+
+`src/demo.py` runs live SQL against `data/warehouse.duckdb` when present and automatically falls back to committed `results/` snapshots when run on a fresh `git clone` (no raw downloads required). See `docs/DEMO.md` for the full 8–10 minute live presentation guide and defense Q&A.
 
 ## Full end-to-end reproduction
 
