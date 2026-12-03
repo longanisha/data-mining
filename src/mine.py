@@ -21,12 +21,19 @@ from sklearn.metrics import (
     roc_auc_score,
     silhouette_score,
 )
-from sklearn.model_selection import GridSearchCV, StratifiedKFold, StratifiedShuffleSplit, TimeSeriesSplit
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, TimeSeriesSplit
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
+from datasets import (
+    SEED,
+    load_behavior_dataset,
+    load_ieee_dataset,
+    load_sparkov_dataset,
+    load_ulb_dataset,
+)
+
 ROOT = Path(__file__).resolve().parents[1]
-SEED = 544
 TUNING_ROWS: list[dict] = []
 SCALE_ROWS: list[dict] = []
 FEATURE_IMPORTANCE_ROWS: list[dict] = []
@@ -326,6 +333,7 @@ def evaluate_dataset(
         'models': saved,
         'test_scores': test_scores_map,
         'y_test': y[te],
+        'feature_names': feature_names,
     }
     return {'metrics': results}, bundle
 
@@ -343,21 +351,15 @@ def run_fraud_benchmarks() -> dict:
     bundles = {}
 
     # 1. ULB/Worldline Credit Card (chronological 60/20/20 split).
-    cards = c.sql(
-        'SELECT f.transaction_key, f.elapsed_seconds, f.amount, f.pca_features, o.is_fraud '
-        'FROM fact_card_transaction f JOIN card_outcome o USING (transaction_key) '
-        'ORDER BY f.elapsed_seconds, f.transaction_key'
-    ).df()
-    X_ulb = np.column_stack([np.stack(cards.pca_features.to_numpy()), np.log1p(cards.amount.to_numpy())])
-    names_ulb = [f'V{i}' for i in range(1, 29)] + ['log1p_amount']
-    y_ulb = cards.is_fraud.to_numpy()
-    times_ulb = cards.elapsed_seconds.to_numpy()
-    cut1, cut2 = np.quantile(times_ulb, [0.6, 0.8])
-    tr, va, te = times_ulb < cut1, (times_ulb >= cut1) & (times_ulb < cut2), times_ulb >= cut2
+    ulb_data = load_ulb_dataset(c)
+    cards = ulb_data['frame']
+    X_ulb, y_ulb = ulb_data['X_raw'], ulb_data['y']
+    tr, va, te = ulb_data['tr'], ulb_data['va'], ulb_data['te']
+    times_ulb = ulb_data['times']
     ulb_res, ulb_bundle = evaluate_dataset(
         'ulb', X_ulb, y_ulb, tr, va, te,
-        'amount_baseline', cards.loc[va, 'amount'].to_numpy(), cards.loc[te, 'amount'].to_numpy(),
-        rf_estimators=100, save_ulb_compat=True, feature_names=names_ulb,
+        ulb_data['baseline_name'], ulb_data['baseline_va'], ulb_data['baseline_te'],
+        rf_estimators=100, save_ulb_compat=True, feature_names=ulb_data['feature_names'],
     )
     ulb_splits = {
         name: {'n': int(m.sum()), 'frauds': int(y_ulb[m].sum()), 'min_elapsed': float(times_ulb[m].min()), 'max_elapsed': float(times_ulb[m].max())}
@@ -365,7 +367,7 @@ def run_fraud_benchmarks() -> dict:
     }
     ulb_payload = {
         'splits': ulb_splits,
-        'cutoffs': [float(cut1), float(cut2)],
+        'cutoffs': ulb_data['cutoffs'],
         'features': 'V1..V28 plus log1p(Amount); Time only for temporal split; Class excluded from X',
         'metrics': ulb_res['metrics'],
         'seconds_total_mining': 0.0,
@@ -378,91 +380,39 @@ def run_fraud_benchmarks() -> dict:
     )
     all_benchmarks['ulb_card'] = ulb_payload
     bundles['ulb_card'] = ulb_bundle
-    del cards, X_ulb
+    del cards, X_ulb, ulb_data
 
     # 2. IEEE-CIS E-Commerce CNP Fraud (chronological 60/20/20 split on TransactionDT).
-    ieee = c.sql('''
-        SELECT f.transaction_key, f.elapsed_seconds, f.hour_in_day, f.product_cd, f.amount,
-               f.addr1, f.addr2, f.dist1, f.dist2,
-               f.has_identity::INT AS has_identity,
-               f.device_missing::INT AS device_missing,
-               f.email_missing::INT AS email_missing,
-               f.card_missing::INT AS card_missing,
-               cp.card_network, cp.card_type, cp.card1, cp.card2, cp.card3, cp.card5,
-               dv.device_type, em.p_emaildomain,
-               f.c_features, f.d_features, f.id_features, f.v_features,
-               o.is_fraud
-        FROM fact_ieee_transaction f
-        JOIN dim_card_profile cp USING (card_profile_key)
-        JOIN dim_device dv USING (device_key)
-        JOIN dim_email_domain em USING (email_domain_key)
-        JOIN ieee_outcome o USING (transaction_key)
-        ORDER BY f.elapsed_seconds, f.transaction_key
-    ''').df()
-    top_emails = ieee['p_emaildomain'].value_counts().nlargest(10).index
-    ieee['p_email_top'] = np.where(ieee['p_emaildomain'].isin(top_emails), ieee['p_emaildomain'], 'Other')
-    cat_ieee = pd.get_dummies(ieee[['product_cd', 'device_type', 'card_network', 'card_type', 'p_email_top']], dtype=float)
-    ieee_numeric_names = ['log1p_amount'] + ['hour_in_day', 'addr1', 'addr2', 'dist1', 'dist2', 'has_identity', 'device_missing', 'email_missing', 'card_missing', 'card1', 'card2', 'card3', 'card5']
-    num_ieee = np.column_stack([
-        np.log1p(ieee['amount'].to_numpy()),
-        ieee[['hour_in_day', 'addr1', 'addr2', 'dist1', 'dist2', 'has_identity', 'device_missing', 'email_missing', 'card_missing', 'card1', 'card2', 'card3', 'card5']].to_numpy(dtype=float),
-        np.stack(ieee['c_features'].to_numpy()),
-        np.stack(ieee['d_features'].to_numpy()),
-        np.stack(ieee['id_features'].to_numpy()),
-        np.stack(ieee['v_features'].to_numpy()),
-        cat_ieee.to_numpy(dtype=float),
-    ])
-    ieee_feature_names = (ieee_numeric_names + [f'C{i}' for i in range(1, 15)] + [f'D{i}' for i in range(1, 16)] + [f'id_{i:02d}' for i in range(1, 12)] + [f'V{i}' for i in list(range(95, 138)) + list(range(279, 322))] + cat_ieee.columns.tolist())
-    y_ieee = ieee.is_fraud.to_numpy()
-    t_ieee = ieee.elapsed_seconds.to_numpy()
-    ic1, ic2 = np.quantile(t_ieee, [0.6, 0.8])
-    tr, va, te = t_ieee < ic1, (t_ieee >= ic1) & (t_ieee < ic2), t_ieee >= ic2
-    sub_ieee = {
-        'desktop': (ieee.loc[te, 'device_type'] == 'desktop').to_numpy(),
-        'mobile': (ieee.loc[te, 'device_type'] == 'mobile').to_numpy(),
-        'no_device_identity': (ieee.loc[te, 'device_type'] == 'Unknown').to_numpy(),
-    }
+    ieee_data = load_ieee_dataset(c)
+    X_ieee, y_ieee = ieee_data['X_raw'], ieee_data['y']
+    tr, va, te = ieee_data['tr'], ieee_data['va'], ieee_data['te']
+    t_ieee = ieee_data['times']
     ieee_res, ieee_bundle = evaluate_dataset(
-        'ieee', num_ieee, y_ieee, tr, va, te,
-        'amount_baseline', ieee.loc[va, 'amount'].to_numpy(), ieee.loc[te, 'amount'].to_numpy(),
-        rf_estimators=80, subgroup_te=sub_ieee, feature_names=ieee_feature_names,
+        'ieee', X_ieee, y_ieee, tr, va, te,
+        ieee_data['baseline_name'], ieee_data['baseline_va'], ieee_data['baseline_te'],
+        rf_estimators=80, subgroup_te=ieee_data['subgroup_te'], feature_names=ieee_data['feature_names'],
     )
     all_benchmarks['ieee_cis'] = {
         'splits': {
             name: {'n': int(m.sum()), 'frauds': int(y_ieee[m].sum()), 'min_elapsed': float(t_ieee[m].min()), 'max_elapsed': float(t_ieee[m].max())}
             for name, m in [('train', tr), ('validation', va), ('test', te)]
         },
-        'cutoffs': [float(ic1), float(ic2)],
-        'n_features': int(num_ieee.shape[1]),
+        'cutoffs': ieee_data['cutoffs'],
+        'n_features': int(X_ieee.shape[1]),
         'metrics': ieee_res['metrics'],
     }
     bundles['ieee_cis'] = ieee_bundle
-    del ieee, num_ieee, cat_ieee
+    del X_ieee, ieee_data
 
     # 3. Sparkov Calendar-Dated Merchant & Online Channel Fraud (chronological 60/20/20 on unix_time).
-    sp = pd.read_parquet('data/sparkov_features.parquet')
-    cat_sp = pd.get_dummies(sp[['category', 'gender']], dtype=float)
-    sparkov_numeric_names = ['log1p_amount', 'log1p_distance_km', 'log1p_city_pop', 'log1p_secs_since_prev_tx', 'is_online_channel', 'trans_hour', 'trans_weekday', 'amt_ratio_prev10', 'amt_z_prev10', 'tx_count_1h', 'tx_count_24h']
-    X_sp = np.column_stack([
-        np.log1p(sp['amount'].to_numpy()),
-        np.log1p(sp['distance_km'].to_numpy()),
-        np.log1p(sp['city_pop'].to_numpy()),
-        np.log1p(np.maximum(sp['secs_since_prev_tx'].to_numpy(), 0.0)),
-        sp[['is_online_channel', 'trans_hour', 'trans_weekday', 'amt_ratio_prev10', 'amt_z_prev10', 'tx_count_1h', 'tx_count_24h']].to_numpy(dtype=float),
-        cat_sp.to_numpy(dtype=float),
-    ])
-    y_sp = sp.is_fraud.to_numpy()
-    t_sp = sp.unix_time.to_numpy()
-    sc1, sc2 = np.quantile(t_sp, [0.6, 0.8])
-    tr, va, te = t_sp < sc1, (t_sp >= sc1) & (t_sp < sc2), t_sp >= sc2
-    sub_sp = {
-        'online_net': (sp.loc[te, 'is_online_channel'] == 1).to_numpy(),
-        'in_person_pos': (sp.loc[te, 'is_online_channel'] == 0).to_numpy(),
-    }
+    sp_data = load_sparkov_dataset('data/sparkov_features.parquet')
+    sp = sp_data['frame']
+    X_sp, y_sp = sp_data['X_raw'], sp_data['y']
+    tr, va, te = sp_data['tr'], sp_data['va'], sp_data['te']
     sp_res, sp_bundle = evaluate_dataset(
         'sparkov', X_sp, y_sp, tr, va, te,
-        'amount_baseline', sp.loc[va, 'amount'].to_numpy(), sp.loc[te, 'amount'].to_numpy(),
-        rf_estimators=80, subgroup_te=sub_sp, feature_names=sparkov_numeric_names + cat_sp.columns.tolist(),
+        sp_data['baseline_name'], sp_data['baseline_va'], sp_data['baseline_te'],
+        rf_estimators=80, subgroup_te=sp_data['subgroup_te'], feature_names=sp_data['feature_names'],
     )
     all_benchmarks['sparkov_merchant'] = {
         'splits': {
@@ -473,36 +423,17 @@ def run_fraud_benchmarks() -> dict:
         'metrics': sp_res['metrics'],
     }
     bundles['sparkov_merchant'] = sp_bundle
-    del sp, X_sp, cat_sp
+    del sp, X_sp, sp_data
 
     # 4. OpenML 45955 Card Transdata Online-Order Behavioral (stratified 60/20/20 split).
-    cb = c.sql('SELECT f.*, o.is_fraud FROM fact_card_behavior f JOIN card_behavior_outcome o USING (transaction_key) ORDER BY f.transaction_key').df()
+    cb_data = load_behavior_dataset(c)
     c.close()
-    behavior_feature_names = ['log1p_distance_from_home', 'log1p_distance_from_last_transaction', 'log1p_purchase_price_ratio', 'repeat_retailer', 'used_chip', 'used_pin_number', 'online_order']
-    X_cb = np.column_stack([
-        np.log1p(cb['distance_from_home'].to_numpy()),
-        np.log1p(cb['distance_from_last_transaction'].to_numpy()),
-        np.log1p(cb['ratio_to_median_purchase_price'].to_numpy()),
-        cb[['repeat_retailer', 'used_chip', 'used_pin_number', 'online_order']].to_numpy(dtype=float),
-    ])
-    y_cb = cb.is_fraud.to_numpy()
-    sss1 = StratifiedShuffleSplit(n_splits=1, test_size=0.4, random_state=SEED)
-    tr_idx, tmp_idx = next(sss1.split(X_cb, y_cb))
-    sss2 = StratifiedShuffleSplit(n_splits=1, test_size=0.5, random_state=SEED)
-    va_rel, te_rel = next(sss2.split(X_cb[tmp_idx], y_cb[tmp_idx]))
-    va_idx, te_idx = tmp_idx[va_rel], tmp_idx[te_rel]
-    tr = np.zeros(len(y_cb), dtype=bool); tr[tr_idx] = True
-    va = np.zeros(len(y_cb), dtype=bool); va[va_idx] = True
-    te = np.zeros(len(y_cb), dtype=bool); te[te_idx] = True
-    sub_cb = {
-        'online_order_1': (cb.loc[te, 'online_order'] == 1).to_numpy(),
-        'online_order_0': (cb.loc[te, 'online_order'] == 0).to_numpy(),
-    }
+    X_cb, y_cb = cb_data['X_raw'], cb_data['y']
+    tr, va, te = cb_data['tr'], cb_data['va'], cb_data['te']
     cb_res, cb_bundle = evaluate_dataset(
         'behavior', X_cb, y_cb, tr, va, te,
-        'price_ratio_baseline', cb.loc[va, 'ratio_to_median_purchase_price'].to_numpy(),
-        cb.loc[te, 'ratio_to_median_purchase_price'].to_numpy(),
-        rf_estimators=80, subgroup_te=sub_cb, feature_names=behavior_feature_names,
+        cb_data['baseline_name'], cb_data['baseline_va'], cb_data['baseline_te'],
+        rf_estimators=80, subgroup_te=cb_data['subgroup_te'], feature_names=cb_data['feature_names'],
     )
     all_benchmarks['card_transdata'] = {
         'splits': {
@@ -513,7 +444,7 @@ def run_fraud_benchmarks() -> dict:
         'metrics': cb_res['metrics'],
     }
     bundles['card_transdata'] = cb_bundle
-    del cb, X_cb
+    del X_cb, cb_data
 
     total_sec = time.perf_counter() - t0
     ulb_payload['seconds_total_mining'] = total_sec

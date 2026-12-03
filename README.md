@@ -17,26 +17,33 @@ This repository implements an end-to-end data warehouse, OLAP benchmark suite, a
 .venv/bin/python src/demo.py --query 1
 .venv/bin/python src/demo.py --query 4
 .venv/bin/python src/demo.py --query 5
-.venv/bin/python src/demo.py --query 6
-.venv/bin/python src/demo.py --query 7
-.venv/bin/python src/demo.py --query 8
-.venv/bin/python src/demo.py --query 9
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-## Full reproduction
-
-The full run performs source-keyed deduplication where stable source IDs exist and writes a 1.5×IQR outlier audit; flagged tails are retained for review, not removed. Fraud model selection tunes logistic-regression C on train-only cross-validation and records model-scaling and training-latency measurements. `src/figures.py` then emits confusion-matrix, loss-curve, tuning, feature-importance, scaling, and mining-latency figures from those measured artifacts. See [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the architecture, evaluation protocol, and proposal fields that still require team confirmation.
-
-The checked-in result snapshots and `report/main.tex` are from an earlier run; the raw datasets are not included. Rerun the full pipeline to produce refreshed deduplication/outlier counts, nine-query benchmarks, tuned-model metrics, figures, and the final report.
+## Full end-to-end reproduction
 
 ```bash
 .venv/bin/python src/run_pipeline.py
-.venv/bin/python src/audit_extra.py
-.venv/bin/python src/evaluate.py
-.venv/bin/python src/figures.py
-.venv/bin/python src/build_report.py
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
+`src/run_pipeline.py` runs all 10 stages sequentially: `extract` → `stage` → `warehouse` → `features` → `benchmark` → `mine` → `audit_extra` → `evaluate` (bootstrap intervals, coalition Shapley attributions, and held-out actionable rule evaluation) → `figures` → `build_report`. Pass `--core-only` to stop after `mine.py`, or invoke individual scripts directly. An equivalent 10-task Airflow DAG is provided in `dags/final_pipeline.py`.
+
 `src/extract.py` downloads any missing raw archives directly from the pinned publisher/mirror URLs (no Kaggle login required) and verifies all seven SHA-256 hashes. `src/stage.py` uses PySpark 3.5.7 when Java is present and automatically falls back to a schema-identical DuckDB staging pass when no local JVM is installed.
+
+## Containerized execution (Docker / Docker Compose)
+
+```bash
+docker compose build
+docker compose run --rm pipeline
+docker compose --profile demo run --rm demo
+docker compose --profile test run --rm test
+```
+
+## Report compilation
+
+After `src/build_report.py` populates `report/main.tex` and `src/figures.py` writes the vector PDFs under `report/`, compile on any host with a TeX distribution (or Overleaf using the `report/` directory):
+
+```bash
+cd report && pdflatex -interaction=nonstopmode main.tex && pdflatex -interaction=nonstopmode main.tex
+```

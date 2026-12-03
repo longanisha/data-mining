@@ -234,6 +234,26 @@ def evaluation_plots() -> None:
     fig.savefig(OUT / 'model_loss_curves.pdf')
     plt.close(fig)
 
+    shap_path = ROOT / 'results/model_shap_summary.csv'
+    if shap_path.exists():
+        shap_df = pd.read_csv(shap_path)
+        fig, axs = plt.subplots(2, 2, figsize=(7.2, 5.8))
+        for ax, (ds_key, title) in zip(axs.ravel(), ds_meta):
+            sub_key = {'ulb_card': 'ulb', 'ieee_cis': 'ieee', 'sparkov_merchant': 'sparkov', 'card_transdata': 'behavior'}[ds_key]
+            frame = shap_df[shap_df['dataset'].eq(sub_key)].nlargest(8, 'mean_abs_shap').sort_values('mean_abs_shap')
+            colors = ['#c0392b' if f_val >= l_val else '#216b82' for f_val, l_val in zip(frame['mean_shap_fraud'], frame['mean_shap_legit'])]
+            ax.barh(frame['feature'], frame['mean_abs_shap'], color=colors)
+            model_lbl = frame['model'].iloc[0].replace('_', ' ') if len(frame) else ''
+            ax.set_title(f'{title} ({model_lbl})', fontsize=8)
+            ax.tick_params(axis='y', labelsize=6)
+            ax.set_xlabel('Mean |Shapley value|', fontsize=7)
+        axs[0, 0].plot([], [], color='#c0392b', lw=5, label='Higher on fraud')
+        axs[0, 0].plot([], [], color='#216b82', lw=5, label='Higher on non-fraud')
+        axs[0, 0].legend(fontsize=6, frameon=False, loc='lower right')
+        fig.tight_layout()
+        fig.savefig(OUT / 'shap_summary.pdf')
+        plt.close(fig)
+
 
 if __name__ == '__main__':
     diagram()

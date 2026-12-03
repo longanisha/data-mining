@@ -1,9 +1,11 @@
 """Contract tests for session boundaries, SCD ordering, multi-source warehouse integrity, and query parity."""
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
 import duckdb
+import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
@@ -123,6 +125,44 @@ class BoundaryContracts(unittest.TestCase):
         self.assertEqual(c.sql('SELECT count(*) FROM quality_outlier_rows').fetchone()[0], 5)
         self.assertEqual(c.sql('SELECT count(record_key) FROM quality_outlier_rows').fetchone()[0], 5)
         c.close()
+
+    def test_explainability_report_and_repro_artifacts(self):
+        shap_df = pd.read_csv(ROOT / 'results/model_shap_summary.csv')
+        self.assertEqual(set(shap_df['dataset']), {'ulb', 'ieee', 'sparkov', 'behavior'})
+        self.assertTrue((shap_df['mean_abs_shap'] >= 0).all())
+
+        rules_df = pd.read_csv(ROOT / 'results/actionable_rules.csv')
+        self.assertEqual(
+            set(rules_df['dataset']),
+            {'ulb_card', 'ieee_cis', 'sparkov_merchant', 'card_transdata', 'rees46_clickstream'},
+        )
+        labeled_rules = rules_df[rules_df['precision'].notna()]
+        self.assertGreaterEqual(len(labeled_rules), 8)
+        self.assertTrue((labeled_rules['lift'] > 1.0).all())
+
+        tex = (ROOT / 'report/main.tex').read_text()
+        self.assertNotIn('@@', tex)
+        self.assertNotIn('**', tex)
+        tex_no_eq = re.sub(r'\\begin\{equation\}.*?\\end\{equation\}', '', tex, flags=re.S)
+        for line in tex_no_eq.splitlines():
+            stripped = re.sub(r'\\code\{[^}]*\}', '', line)
+            stripped = re.sub(r'\\includegraphics(?:\[[^\]]*\])?\{[^}]*\}', '', stripped)
+            stripped = re.sub(r'\\url\{[^}]*\}', '', stripped)
+            stripped = re.sub(r'\$[^$]*\$', '', stripped)
+            stripped = stripped.replace(r'\_', '')
+            self.assertNotIn('_', stripped, f'Unescaped underscore in report/main.tex: {line}')
+
+        for fig_name in [
+            'eda.pdf', 'erd.pdf', 'benchmarks.pdf', 'pr_multi.pdf',
+            'confusion_matrices.pdf', 'model_tuning.pdf', 'model_scaling.pdf',
+            'mining_latency.pdf', 'feature_importance.pdf', 'model_loss_curves.pdf',
+            'shap_summary.pdf',
+        ]:
+            self.assertTrue((ROOT / 'report' / fig_name).exists(), f'Missing figure: {fig_name}')
+
+        self.assertTrue((ROOT / 'docker-compose.yml').exists())
+        self.assertTrue((ROOT / 'dags/final_pipeline.py').exists())
+        self.assertTrue((ROOT / 'src/datasets.py').exists())
 
 
 if __name__ == '__main__':

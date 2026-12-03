@@ -1,0 +1,42 @@
+services:
+  pipeline:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: itcs544-dw-dm:latest
+    working_dir: /project
+    environment:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      SPARK_LOCAL_IP: "127.0.0.1"
+    volumes:
+      - ./data:/project/data
+      - ./models:/project/models
+      - ./results:/project/results
+      - ./report:/project/report
+    command: ["python", "src/run_pipeline.py"]
+
+  demo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: itcs544-dw-dm:latest
+    working_dir: /project
+    profiles: ["demo"]
+    volumes:
+      - ./data:/project/data
+      - ./results:/project/results
+    command: ["python", "src/demo.py"]
+
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: itcs544-dw-dm:latest
+    working_dir: /project
+    profiles: ["test"]
+    volumes:
+      - ./data:/project/data
+      - ./results:/project/results
+    command: ["python", "-m", "unittest", "discover", "-s", "tests", "-v"]

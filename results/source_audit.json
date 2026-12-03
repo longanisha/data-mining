@@ -16,7 +16,7 @@
     "2019-Nov.csv.gz": 4389006
   },
   "sample_rule": "crc32(user_id|user_session) % 1000 < 65",
-  "seconds": 189.8818805840001,
+  "seconds": 193.96751749999748,
   "files": {
     "2019-Oct.csv.gz": {
       "url": "https://data.rees46.com/datasets/marketplace/2019-Oct.csv.gz",

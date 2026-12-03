@@ -1,0 +1,12 @@
+dataset,rule_name,condition,recommended_action,test_rows,flagged_rows,flagged_share,flagged_frauds,precision,recall,base_prevalence,lift
+ulb_card,ulb_severe_pca_shift,V14 <= -3.0 AND V12 <= -2.5,Immediate step-up / block review,56962,52,0.0009128892946174643,50.0,0.9615384615384616,0.6666666666666666,0.001316667251852112,730.2820512820513
+ulb_card,ulb_dual_component_alert,V14 <= -2.5 AND V10 <= -1.5,High-priority card analyst queue,56962,191,0.0033531126013833785,55.0,0.2879581151832461,0.7333333333333333,0.001316667251852112,218.70226876090751
+ieee_cis,ieee_mobile_product_c,ProductCD == 'C' AND device_type == 'mobile',Require 3DS/OTP on mobile product C,118108,5936,0.050259084905340874,821.0,0.13830862533692723,0.20201771653543307,0.034409184813899145,4.019526358586073
+ieee_cis,ieee_high_c_velocity,C13 >= 20 AND C14 >= 10 AND ProductCD == C,Hold checkout for velocity verification,118108,70,0.0005926778880346801,6.0,0.08571428571428572,0.0014763779527559055,0.034409184813899145,2.491029246344207
+sparkov_merchant,sparkov_online_amount_spike,is_online_channel == 1 AND amt_z_prev10 >= 2.5,Trigger real-time CNP verification,259335,3102,0.011961362716177917,187.0,0.06028368794326241,0.12158647594278284,0.005930553145545337,10.164935118833522
+sparkov_merchant,sparkov_night_high_amount,(trans_hour >= 22 OR trans_hour <= 3) AND amount >= 250,Escalate overnight high-ticket charge,259335,2417,0.00931999151676403,974.0,0.40297889946214316,0.6332899869960988,0.005930553145545337,67.94963126919045
+card_transdata,openml_online_no_chip_pin,online_order == 1 AND used_chip == 0 AND used_pin_number == 0,Enforce MFA on card-not-present without PIN/chip,200000,75729,0.378645,12162.0,0.1605989779344769,0.6957267890852926,0.087405,1.8374117949142141
+card_transdata,openml_online_price_ratio_4x,online_order == 1 AND ratio_to_median_purchase_price >= 4.0,Hold high-ratio online order,200000,13310,0.06655,12023.0,0.903305785123967,0.6877752988959441,0.087405,10.334715235100589
+rees46_clickstream,rees46_velocity_triage,events_per_minute > 12.0 (unlabeled test),Bot / scraper rate-limit audit,352616,1931,0.0054762120833995055,,,,,
+rees46_clickstream,rees46_if_flagged,IsolationForest score >= train q99.5 (unlabeled test),Behavioral anomaly review queue,352616,2952,0.008371713138371486,,,,,
+rees46_clickstream,rees46_high_intent_cluster,"Cluster == 1 (high purchase share, unlabeled test)",Checkout conversion protection,352616,30622,0.08684234407967874,,,,,

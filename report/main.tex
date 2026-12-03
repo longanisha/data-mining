@@ -1,39 +1,110 @@
 \documentclass[conference]{IEEEtran}
-\usepackage{graphicx,booktabs,amsmath,array,url}
+\usepackage{graphicx,booktabs,amsmath,amssymb,array,url}
 \usepackage[hidelinks]{hyperref}
 \newcommand{\code}[1]{\texttt{\small #1}}
-\title{Multi-Source E-Commerce Anomaly Analysis and\\Labeled Fraud Benchmarking\\\large ITCS544 Term Project Report}
-\author{\IEEEauthorblockN{Khon Cho Thar Byin (6837922), Chuchan Ou (6836902), Aye Myo Myat (6837919), Aung Ko Ko Min (6938708)}\IEEEauthorblockA{Faculty of Information and Communication Technology, Mahidol University\\2026}}
+\title{Multi-Source E-Commerce Anomaly Analysis and\\Labeled Fraud Benchmarking\\\large ITCS544 Data Mining and Data Warehousing Final Report}
+\author{\IEEEauthorblockN{Khon Cho Thar Byin (6837922), Chuchan Ou (6836902), Aye Myo Myat (6837919), Aung Ko Ko Min (6938708)}\IEEEauthorblockA{Faculty of Information and Communication Technology, Mahidol University\\Term 1, 2026}}
 \begin{document}\maketitle
 \begin{abstract}
-We expand our analytical data warehouse and mining pipeline from two disconnected sources to five complementary public datasets (seven pinned source files) totaling 10,321,374 warehouse records across 113,122,765 scanned raw records. First, combining REES46 October and November 2019 marketplace logs (109,950,743 raw events; 7,149,352 session-sampled events across 61 days) resolves single-month session truncation and expands SCD Type 2 product histories to 156,033 versions. Second, three newly integrated labeled fraud benchmarks address the original ULB/Worldline dataset's lack of e-commerce context and two-day window: IEEE-CIS Vesta real-world e-commerce CNP transactions (590,540 rows; 20,663 frauds), Sparkov calendar-dated merchant and online-channel transactions (1,296,675 rows; 7,506 frauds overlapping REES46 Oct--Nov 2019 on conformed date/time dimensions), and OpenML 45955 online-order vs. chip/PIN behavioral records (1,000,000 rows; 87,403 frauds), alongside the ULB baseline (284,807 rows; 492 frauds). Across all four labeled fraud benchmarks, supervised tree ensembles substantially outperform unsupervised Isolation Forest and amount/price-ratio baselines under strict chronological or stratified evaluation.
+We design, implement, and evaluate a multi-tiered analytical data warehouse and multi-source data mining engine spanning five complementary public datasets (seven SHA-256 pinned source files) totaling 10,321,374 warehouse records across 113,122,765 scanned raw records. First, combining REES46 October and November 2019 marketplace logs (109,950,743 raw events; 7,149,352 deterministic session-sampled events across 61 consecutive days) resolves single-month session truncation, preserves boundary-crossing visits, and expands Slowly Changing Dimension (SCD) Type 2 product histories to 156,033 versions. Second, three newly integrated labeled fraud benchmarks address the original ULB/Worldline dataset's two-day horizon and lack of e-commerce semantics: IEEE-CIS Vesta real-world card-not-present (CNP) checkouts (590,540 rows; 20,663 frauds), Sparkov calendar-dated merchant and online-channel transactions (1,296,675 rows; 7,506 frauds overlapping REES46 Oct--Nov 2019 on conformed date/time dimensions), and OpenML 45955 online-order versus chip/PIN behavioral records (1,000,000 rows; 87,403 frauds), alongside the ULB baseline (284,807 rows; 492 frauds). Across nine OLAP queries covering \code{ROLLUP}, \code{CUBE}, \code{GROUPING SETS} drilldown, conditional-aggregation pivoting, and slice/dice, native DuckDB, secondary ART indexes, and 61-day date-partitioned Parquet maintain exact SHA-256 result parity while exhibiting clear scan-versus-pruning trade-offs. Across all four labeled fraud domains, supervised tree ensembles (HistGradientBoosting and Random Forest) substantially outperform unsupervised Isolation Forest and single-feature amount/price-ratio baselines under chronological or stratified evaluation, while coalition Shapley attributions and held-out rule evaluation translate model signals into interpretable fraud controls.
 \end{abstract}
-\begin{IEEEkeywords}data warehouse, SCD Type 2, conformed dimensions, OLAP, anomaly detection, e-commerce fraud\end{IEEEkeywords}
+\begin{IEEEkeywords}data warehouse, SCD Type 2, conformed dimensions, OLAP, anomaly detection, e-commerce fraud, Shapley values\end{IEEEkeywords}
 
-\section{Scope, Questions, and Expanded Multi-Dataset Design}
-While our Phase 2 prototype combined unlabeled REES46 October 2019 clickstreams with the two-day anonymized ULB/Worldline PCA credit-card dataset, instructor feedback and our own limitation audit identified two structural gaps: (1) a single-month clickstream truncates sessions at month boundaries, and (2) ULB's two-day PCA vectors lack e-commerce device, merchant, product, channel, and calendar semantics. To address both gaps without fabricating cross-source user joins, we integrate five complementary public datasets across six governed \code{dim\_source} entries:
+\section{Introduction, Motivation, and Research Questions}
+\subsection{Problem Context and Multi-Source Motivation}
+Modern e-commerce risk analytics sits at the intersection of high-volume behavioral clickstreams and sparse, adversarial payment fraud. Operational clickstream logs capture browsing velocity, category exploration, cart abandonment, and product catalog mutations, yet public marketplace clickstream releases rarely carry verified chargeback or fraud labels. Conversely, public payment fraud benchmarks provide ground-truth fraud indicators (\code{Class}, \code{isFraud}, \code{is\_fraud}) but often omit storefront browsing context or span narrow anonymized windows.
+
+Our earlier Phase 2 prototype coupled REES46 October 2019 clickstreams with the two-day anonymized ULB/Worldline PCA credit-card dataset. Instructor feedback and our internal limitation audit exposed two structural gaps: (1) single-month clickstream ingestion truncates multi-day sessions at the October 31--November 1 midnight boundary and limits Slowly Changing Dimension (SCD) Type 2 catalog observation to 31 days; and (2) ULB's 28 anonymized PCA components over 48 hours lack e-commerce device, merchant category, online-versus-in-person channel, and calendar semantics.
+
+To resolve both structural limitations without fabricating cross-system user joins across disconnected public releases, we expand the warehouse and mining engine to \textbf{five complementary public datasets} across six governed \code{dim\_source} entries:
 \begin{itemize}
-\item \textbf{REES46 Oct + Nov 2019 Clickstream} (Sources 1 \& 3): 61 consecutive days, 109.95M raw events, 7,149,352 sampled events, 1,529,675 derived visits, preserving boundary-crossing Oct 31--Nov 1 sessions.
-\item \textbf{ULB/Worldline Card} (Source 2): 284,807 2-day PCA transactions (492 frauds, 0.173\%), retained for Phase 2 baseline continuity.
-\item \textbf{IEEE-CIS Vesta E-Commerce} (Source 4): 590,540 real-world CNP e-commerce checkouts (20,663 frauds, 3.50\%) spanning ~182 days with \code{ProductCD}, \code{DeviceType}/\code{DeviceInfo}, email domains, and card network/type dimensions.
-\item \textbf{Sparkov Card \& Online Merchant} (Source 5): 1,296,675 calendar-dated transactions (7,506 frauds, 0.579\%) spanning Jan 2019--Jun 2020---directly overlapping REES46 Oct--Nov 2019 (139,179 overlapping rows) on conformed \code{dim\_date}/\code{dim\_time}---and explicitly separating online (\code{shopping\_net}, \code{misc\_net}, \code{grocery\_net}) from physical POS channels.
-\item \textbf{OpenML 45955 Card Transdata} (Source 6): 1,000,000 behavioral card records (87,403 frauds, 8.74\%) contrasting \code{online\_order} risk against \code{used\_chip} and \code{used\_pin\_number} controls.
+\item \textbf{REES46 Oct + Nov 2019 Clickstream} (Sources 1 \& 3): 61 consecutive days, 109,950,743 raw events, 7,149,352 sampled events, and 1,529,675 derived visits preserving Oct 31--Nov 1 boundary-crossing sessions.
+\item \textbf{ULB/Worldline Card} (Source 2): 284,807 anonymized European card transactions (492 frauds, 0.173\%) spanning ~48 hours, retained for Phase 2 baseline continuity.
+\item \textbf{IEEE-CIS / Vesta E-Commerce} (Source 4): 590,540 real-world CNP e-commerce checkouts (20,663 frauds, 3.50\%) spanning ~182 days with \code{ProductCD}, \code{DeviceType}/\code{DeviceInfo}, email domains, and card network/type dimensions.
+\item \textbf{Sparkov Card \& Online Merchant} (Source 5): 1,296,675 calendar-dated transactions (7,506 frauds, 0.579\%) spanning Jan 2019--Jun 2020---directly overlapping REES46 Oct--Nov 2019 on conformed \code{dim\_date}/\code{dim\_time}---and explicitly separating online (\code{*\_net}) from physical point-of-sale (\code{*\_pos}) channels.
+\item \textbf{OpenML 45955 Card Transdata} (Source 6): 1,000,000 behavioral card transactions (87,403 frauds, 8.74\%) contrasting \code{online\_order} risk against \code{used\_chip} and \code{used\_pin\_number} security controls.
 \end{itemize}
 
-\section{Datasets, Acquisition, and Staging}
-\subsection{Deterministic multi-month clickstream extraction}
-Scanning \code{2019-Oct.csv.gz} (42,448,764 events) and \code{2019-Nov.csv.gz} (67,501,979 events) yields 109,950,743 raw observations (\code{view}: 104,335,509; \code{cart}: 3,955,446; \code{purchase}: 1,659,788). A deterministic predicate,
-\begin{equation}
-\operatorname{CRC32}(\text{user ID}\Vert\texttt{|}\Vert\text{session ID})\bmod1000<65,
-\end{equation}
-selects 7,149,352 events (2,760,346 Oct; 4,389,006 Nov) while retaining every event of each selected composite session across both months; 12 rows lacking identifiers are excluded. All seven raw files are SHA-256 pinned in \code{results/source\_audit.json}.
+\subsection{Core Challenges and Technical Contributions}
+Integrating heterogeneous e-commerce and financial sources at 100M+ raw-row scale poses four engineering and modeling challenges:
+\begin{enumerate}
+\item \textbf{Session-Preserving Sampling at Scale}: Naive row-level sampling fractures user sessions and corrupts transition-rate features. We implement deterministic composite-key hashing over both REES46 months to preserve complete session trajectories across month boundaries.
+\item \textbf{Strict Conformance Without Fabricated Joins}: Sharing calendar/time dimensions across REES46 and Sparkov while isolating domain-specific facts and 1:1 fraud outcome tables prevents target leakage and synthetic identity fabrication.
+\item \textbf{Physical Storage Trade-offs in Columnar OLAP}: Evaluating whether ART secondary indexes or 61-day Hive-partitioned Parquet outperform native DuckDB storage across nine multi-dimensional OLAP patterns (\code{ROLLUP}, \code{CUBE}, \code{GROUPING SETS}, Pivot, Slice/Dice) under verified SHA-256 parity.
+\item \textbf{Temporal Drift vs. Behavioral Velocity}: Benchmarking unsupervised anomaly detection and supervised ensembles under strict chronological splits, complemented by train-only cross-validation, bootstrap intervals, coalition Shapley attributions, and quantitative fraud rules.
+\end{enumerate}
 
-\subsection{Staging, privacy protection, and quality audit}
-Staging (\code{src/stage.py}) supports PySpark 3.5.7 as primary engine and an identical-schema DuckDB fallback when a local JVM is unavailable. All 7,149,352 clickstream events, 284,807 ULB rows, 590,540 IEEE-CIS rows (left-joined with 144,233 identity rows), 1,296,675 Sparkov rows, and 1,000,000 Card Transdata rows pass validity checks with zero quarantined rows. In Sparkov, direct PII (\code{cc\_num}, names, street, DOB) is dropped during staging, retaining only SHA-256 \code{cardholder\_hash}, city/state, and computed Haversine customer-merchant distance (\code{distance\_km}).
+The system addresses four research questions:
+\begin{itemize}
+\item \textbf{RQ1}: How do session-level behavioral clusters and unsupervised Isolation Forest anomaly scores characterize unusual browsing traffic in unlabeled REES46 Oct--Nov 2019 clickstreams?
+\item \textbf{RQ2}: How much predictive lift do supervised tree ensembles and regularized linear models achieve over Isolation Forest and naive amount/price-ratio baselines across four heterogeneous fraud benchmarks?
+\item \textbf{RQ3}: Do warehouse-engineered longitudinal cardholder velocity and amount-deviation features improve fraud detection on calendar-dated merchant transactions?
+\item \textbf{RQ4}: Under strict result parity, when do date-partitioned Parquet files and secondary indexes accelerate or degrade columnar DuckDB OLAP workloads?
+\end{itemize}
+
+\section{Datasets, Acquisition, Privacy, and Quality Audit}
+\subsection{Source Specifications and Deterministic Extraction}
+Table~\ref{tab:sources} summarizes the five integrated datasets and seven SHA-256 pinned source files recorded in \code{results/source\_audit.json} and \code{docs/SOURCES.md}. Every source is acquired directly from pinned public publisher or mirror URLs by \code{src/extract.py} without requiring external API credentials.
+
+\begin{table*}[t]\centering\caption{Multi-source dataset inventory, grain, raw volume, warehouse volume, and label availability}\label{tab:sources}\scriptsize
+\begin{tabular}{llrrrl}\toprule
+Domain & Source Files & Raw Rows & Warehouse Rows & Fraud Labels & Analytical Grain \& Key Semantics\\\midrule
+REES46 Clickstream & \code{2019-Oct.csv.gz}, \code{2019-Nov.csv.gz} & 109,950,743 & 7,149,352 & Unlabeled & Event (\code{view}/\code{cart}/\code{purchase}), 61 days\\
+ULB / Worldline & \code{creditcard.csv} & 284,807 & 284,807 & 492 (0.173\%) & 2-day anonymized PCA (\code{V1}--\code{V28}, \code{Amount})\\
+IEEE-CIS / Vesta & \code{ieee\_train\_transaction.csv}, \code{identity.csv} & 590,540 & 590,540 & 20,663 (3.50\%) & 182-day CNP checkout (\code{ProductCD}, device, email)\\
+Sparkov Merchant & \code{sparkov\_transactions.parquet} & 1,296,675 & 1,296,675 & 7,506 (0.579\%) & Calendar-dated \code{2019-01}--\code{2020-06} (\code{*\_net}/\code{*\_pos})\\
+OpenML 45955 & \code{card\_transdata.parquet} & 1,000,000 & 1,000,000 & 87,403 (8.74\%) & Behavioral flags (\code{online\_order}, chip, PIN, ratio)\\\midrule
+\textbf{Total} & \textbf{7 pinned files} & \textbf{113,122,765} & \textbf{10,321,374} & \textbf{116,064} & \textbf{6 governed \code{dim\_source} entries}\\
+\bottomrule\end{tabular}\end{table*}
+
+Scanning \code{2019-Oct.csv.gz} (42,448,764 events) and \code{2019-Nov.csv.gz} (67,501,979 events) yields 109,950,743 raw clickstream events (\code{view}: 104,335,509; \code{cart}: 3,955,446; \code{purchase}: 1,659,788). Before sampling, 12 rows lacking \code{user\_id} or \code{user\_session} are excluded. A deterministic composite predicate,
+\begin{equation}
+\operatorname{CRC32}(\text{user\_id}\Vert\texttt{|}\Vert\text{user\_session})\bmod 1000 < 65,
+\end{equation}
+selects 6.5\% of composite sessions across both months (7,149,352 events: 2,760,346 in October and 4,389,006 in November), guaranteeing that every event belonging to a sampled session is retained regardless of month boundary.
+
+\subsection{Staging Engines, Privacy Controls, and Quality Gates}
+Typed staging (\code{src/stage.py}) supports PySpark 3.5.7 as its primary distributed engine (using \code{local[2]} with explicit schemas) and automatically falls back to a schema-identical DuckDB staging pipeline when no local JVM is available. Across all five domains, explicit validity rules check non-null keys, finite non-negative prices/amounts, valid event types, and binary target domain constraints (\code{0}/\code{1}).
+
+Privacy and governance controls are enforced directly during staging:
+\begin{itemize}
+\item \textbf{PII Removal and Pseudonymization}: In Sparkov, direct personal identifiers (\code{cc\_num}, \code{first}, \code{last}, \code{street}, \code{dob}) are dropped in staging before analytical persistence. The card number is replaced by an uppercase SHA-256 digest (\code{cardholder\_hash}), and customer-to-merchant coordinates are converted into a derived Haversine distance (\code{distance\_km}) prior to discarding raw coordinates. Note that deterministic hashing provides within-source pseudonymization rather than formal anonymization, so row-level warehouse files remain excluded from Git tracking.
+\item \textbf{Missing-Value Handling}: Clickstream missing \code{brand} (999,005 rows, 13.97\%) and \code{category\_code} (2,306,140 rows, 32.26\%) are explicitly flagged (\code{brand\_missing}, \code{category\_missing}) and normalized to \code{'Unknown'} rather than silently dropped. In IEEE-CIS, missing device identity (449,730 rows) and email domain (94,456 rows) are likewise preserved as explicit boolean indicators and \code{'Unknown'} dimension members. Numeric missingness in IEEE-CIS \code{C/D/id/V} arrays is handled exclusively inside model pipelines using train-split median imputation.
+\item \textbf{Source-Key Deduplication vs. Feature-Repeat Preservation}: Sources with deterministic identifiers are deduplicated via \code{ROW\_NUMBER()} partitioning in \code{sql/warehouse.sql} (\code{REES46} by \code{(source\_key, source\_row)}, \code{IEEE-CIS} by \code{transaction\_id}, and \code{Sparkov} by \code{trans\_num}), routing any duplicates to \code{rejected\_duplicate\_*} tables. Conversely, sources without unique transaction IDs (\code{ULB} and \code{OpenML 45955}) are \emph{not} deduplicated by feature equality because distinct real transactions can share identical quantized values (e.g., 1,081 identical feature tuples in ULB and 8,664 exact same-second repeated clickstream events).
+\item \textbf{1.5$\times$IQR Outlier Audit Policy}: Rather than deleting extreme amounts—which frequently correspond to genuine fraud—\code{sql/warehouse.sql} computes per-source quartiles $(Q_1, Q_3)$ and fences $[Q_1 - 1.5\,\text{IQR},\, Q_3 + 1.5\,\text{IQR}]$, persisting flagged rows in \code{quality\_outlier\_rows} and summaries in \code{quality\_outlier\_audit}.
+\end{itemize}
+
+Table~\ref{tab:quality} reports the measured data quality, quarantine, and outlier statistics from the executed warehouse build.
+
+\begin{table}[t]\centering\caption{Measured data quality, deduplication, and 1.5$\times$IQR outlier audit}\label{tab:quality}\scriptsize
+\resizebox{\columnwidth}{!}{\begin{tabular}{lrrrr}\toprule
+Quality / Audit Metric & Examined & Flagged / Missing & Rejected & Policy\\\midrule
+REES46 raw missing IDs & 109,950,743 & 12 & 12 & Excluded pre-sample\\
+REES46 missing brand / cat & 7,149,352 & 999,005 / 2,306,140 & 0 & Tagged \code{Unknown} + flag\\
+IEEE-CIS missing device / email & 590,540 & 449,730 / 94,456 & 0 & Tagged \code{Unknown} + flag\\
+Source-key duplicates (all) & 9,036,567 & 0 & 0 & Routed to reject tables\\
+REES46 price outliers (1.5 IQR) & 7,149,352 & 624,945 & 0 & Flagged, retained\\
+ULB amount outliers (1.5 IQR) & 284,807 & 31,904 & 0 & Flagged, retained\\
+IEEE amount outliers (1.5 IQR) & 590,540 & 66,482 & 0 & Flagged, retained\\
+Sparkov amount outliers (1.5 IQR) & 1,296,675 & 67,290 & 0 & Flagged, retained\\
+OpenML ratio outliers (1.5 IQR) & 1,000,000 & 84,386 & 0 & Flagged, retained\\
+\bottomrule\end{tabular}}\end{table}
 
 \begin{figure}[t]\centering\includegraphics[width=\columnwidth]{eda.pdf}\caption{Selected Oct--Nov 2019 clickstream daily volume and log-scale event mix across 7,149,352 sampled events.}\label{fig:eda}\end{figure}
 
-\section{Multi-Source Warehouse Architecture}
+\section{Complete System Architecture and Dimensional Modeling}
+\subsection{Multi-Tiered Architecture}
+The system follows a four-tier analytical architecture:
+\begin{enumerate}
+\item \textbf{Raw Ingestion Tier} (\code{data/raw/}): Seven immutable source archives verified by byte size and SHA-256 digest.
+\item \textbf{Typed Staging Tier} (\code{data/staging/}): Columnar Parquet partitions emitted by PySpark or DuckDB with normalized types, missingness flags, and Sparkov PII stripped.
+\item \textbf{Enterprise Warehouse Tier} (\code{data/warehouse.duckdb}): Transactional snapshot build (\code{warehouse.build.duckdb} atomically promoted after zero-error contract validation) implementing conformed dimensions, SCD Type 2 history, 5 fact tables, 4 separated 1:1 outcome tables, and audit tables.
+\item \textbf{Analytical Marts \& Mining Tier}: Materialized Parquet/DuckDB feature marts (\code{session\_features}, \code{sparkov\_features}), nine OLAP queries across three storage strategies, and serialized scikit-learn model bundles (\code{models/fraud\_models.joblib}).
+\end{enumerate}
+
+\subsection{Conformed Dimensional Schema and SCD Type 2}
+Figure~\ref{fig:erd} illustrates the multi-domain Entity-Relationship Diagram (ERD), and Table~\ref{tab:bus} presents the warehouse Bus Matrix. Conformed \code{dim\_date} (537 dates spanning 2019--2020) and \code{dim\_time} (1,440 minute-of-day keys) unify calendar-dated REES46 clickstreams with Sparkov merchant transactions---revealing 139,179 Sparkov transactions occurring directly during Oct--Nov 2019---while \code{dim\_source} governs provenance across all six source entries. Degenerate dimensions are retained directly on fact rows where appropriate (\code{source\_event\_id} on \code{fact\_event}, \code{product\_cd} on \code{fact\_ieee\_transaction}, and \code{source\_trans\_id} on \code{fact\_merchant\_transaction}).
+
 \begin{figure*}[t]\centering\includegraphics[width=.96\textwidth]{erd.pdf}\caption{Multi-domain warehouse ERD. REES46 Oct+Nov clickstream and Sparkov share conformed calendar/time dimensions; all four fraud domains store targets in separated 1:1 outcome tables.}\label{fig:erd}\end{figure*}
 
 \begin{table}[t]\centering\caption{Multi-source warehouse bus matrix}\label{tab:bus}\scriptsize
@@ -46,73 +117,227 @@ Fact / Mart & Source & Date/time & Product/SCD2 & Merchant/Device & User/Cardhol
 \code{fact\_card\_behavior} (OpenML) & X & -- & -- & -- & -- & -- & X\\\bottomrule
 \end{tabular}}\end{table}
 
-Conformed \code{dim\_date} (537 dates) and \code{dim\_time} (1,440 minutes) unify calendar-dated REES46 clickstreams with Sparkov merchant transactions without inventing user linkage. Product SCD Type 2 tracks 151,579 products and 156,033 versions (4,398 multi-version products) across Oct--Nov 2019; 1,497,590 source sessions segment at the 1,800 s inactivity threshold into 1,529,675 visits (including 7 sessions crossing midnight Oct 31--Nov 1). All foreign keys and 1:1 outcome constraints pass with zero orphans or SCD errors.
+\textbf{Product SCD Type 2 Versioning}: Product attributes (\code{category\_id}, \code{category\_code}, \code{brand}) are ordered chronologically by \code{(event\_ts, source\_event\_id)}. Whenever \code{LAG(struct\_pack(...))} detects a state change, a new surrogate \code{product\_key} version is opened with \code{(effective\_ts, effective\_event\_id)} and the prior version is closed using \code{LEAD(...)} into \code{(expiry\_ts, expiry\_event\_id)}. Across Oct--Nov 2019, \code{dim\_product} tracks 151,579 distinct products and 156,033 versions (4,398 multi-version products) with zero interval overlap or current-flag errors.
+
+\textbf{Sessionization Across Month Boundaries}: Source sessions (1,497,590 distinct user-session pairs) are segmented into visits whenever the inter-event gap exceeds 1,800 seconds, producing 1,529,675 visits in \code{dim\_session}. Combining October and November preserves 7 sessions crossing midnight Oct 31--Nov 1 intact.
+
+\subsection{Leakage-Free Feature Marts}
+Two analytical marts are materialized in \code{src/features.py}:
+\begin{itemize}
+\item \textbf{Clickstream Session Mart} (\code{session\_features}, 18 features): Aggregates per-visit counts (\code{n\_events}, \code{n\_products}, \code{n\_categories}, \code{n\_views}, \code{carts}, \code{purchases}), price moments (\code{mean\_price}, \code{sd\_price}), inter-event gap moments (\code{mean\_gap}, \code{sd\_gap}), \code{duration\_seconds}, \code{events\_per\_minute}, \code{repeat\_rate}, missingness rates, funnel rates (\code{cart\_rate}, \code{purchase\_rate}), and Shannon \code{category\_entropy} $-\sum_c p_c \ln p_c$.
+\item \textbf{Longitudinal Sparkov Mart} (\code{sparkov\_features}): Computes causal cardholder history strictly prior to each transaction using DuckDB window frames: time since previous transaction (\code{secs\_since\_prev\_tx}), trailing 10-transaction ratio (\code{amt\_ratio\_prev10}) and z-score (\code{amt\_z\_prev10}) via \code{ROWS BETWEEN 10 PRECEDING AND 1 PRECEDING}, and rolling velocity counts (\code{tx\_count\_1h}, \code{tx\_count\_24h}) via \code{RANGE BETWEEN 3600/86400 PRECEDING AND CURRENT ROW}.
+\end{itemize}
 
 \section{Executed ETL and OLAP Benchmarks}
-The automated extraction scan took 189.9 seconds across both REES46 months (download time excluded because pinned files were present); staging (duckdb_fallback) took 17.7 seconds; the five-domain warehouse build and validation took 61.7 seconds; feature preparation took 4.5 seconds; and multi-source mining took 172.9 seconds. These are measured elapsed times on this single host, not distributed-throughput claims.
+\subsection{ETL Execution Timing}
+The automated extraction scan took 194.0 seconds across both REES46 months (download time excluded because pinned files were present); staging (duckdb\_fallback) took 17.5 seconds; the five-domain warehouse build and validation took 75.0 seconds; feature preparation took 4.6 seconds; and multi-source mining took 422.8 seconds. These are measured elapsed times on this single host, not distributed-throughput claims.
+
+\subsection{Nine-Query OLAP Suite and Storage Strategies}
+To satisfy full multi-dimensional OLAP capabilities, \code{sql/q1}--\code{q9} implement:
+\begin{itemize}
+\item \textbf{Q1 (Roll-up)}: Two-month weekly $\times$ category-group volume and purchases using \code{GROUP BY ROLLUP (d.iso\_week, g.group\_name)}.
+\item \textbf{Q2 (Hourly Funnel)}: View-to-cart and cart-to-purchase conversion rates by hour of day.
+\item \textbf{Q3 (Daily Trend)}: Daily revenue and event trend with 7-day rolling window comparison.
+\item \textbf{Q4 (Product Rank)}: Top products per category group using \code{DENSE\_RANK()} / window ranking on a focused date window.
+\item \textbf{Q5 (Session Rank)}: Single-day visit intensity ranking (\code{events\_per\_minute}, \code{row\_number()}).
+\item \textbf{Q6 (Cube)}: Full multi-dimensional lattice across year, month, and category group via \code{GROUP BY CUBE (d.year, d.month, g.group\_name)} with \code{grouping()} bitmasks.
+\item \textbf{Q7 (Drilldown)}: Hierarchical roll-up/drilldown across \code{GROUPING SETS ((group\_name), (group\_name, category\_code), (group\_name, category\_code, product\_id))}.
+\item \textbf{Q8 (Pivot)}: Cross-tabulating event types (\code{view}, \code{cart}, \code{purchase}, \code{remove\_from\_cart}) into measure columns via conditional aggregation \code{FILTER (WHERE ...)}.
+\item \textbf{Q9 (Slice \& Dice)}: Dicing to a two-day window (\code{2019-11-17} to \code{2019-11-19}) and selected event types (\code{view}, \code{purchase}) while slicing across the top 5 non-unknown category groups.
+\end{itemize}
+
+Every query is executed after a warmup pass for 3 timed iterations across three physical storage strategies: (1) \textbf{Native} DuckDB tables, (2) \textbf{Secondary ART Indexes} on \code{fact\_event(event\_date, product\_key, session\_key)}, and (3) \textbf{Date-Partitioned Parquet} (61 Hive-partitioned ZSTD files via \code{PARTITION\_BY(event\_date)}). Result equivalence is strictly enforced by sorting canonicalized rows and comparing SHA-256 digests.
 
 \begin{table}[t]\centering\caption{Measured warm-cache median execution time (ms) over Oct--Nov 2019}\label{tab:bench}\small
 \begin{tabular}{lrrrr}\toprule Query & Native & + indexes & Date partitions & Rows\\\midrule
-Q1 & 113.7 & 115.0 & 390.1 & 136 \\
-Q2 & 43.5 & 44.3 & 62.7 & 301 \\
-Q3 & 75.7 & 76.4 & 186.0 & 854 \\
-Q4 & 23.8 & 25.4 & 22.7 & 1,765 \\
-Q5 & 66.4 & 67.2 & 51.0 & 100 \\
+Q1 & 114.0 & 114.0 & 375.0 & 136 \\
+Q2 & 44.1 & 45.3 & 61.8 & 301 \\
+Q3 & 77.1 & 77.2 & 186.1 & 854 \\
+Q4 & 24.4 & 25.0 & 21.4 & 1,765 \\
+Q5 & 65.0 & 72.6 & 52.0 & 100 \\
+Q6 & 313.8 & 316.1 & 582.6 & 90 \\
+Q7 & 49.6 & 52.9 & 51.8 & 45,811 \\
+Q8 & 26.0 & 29.2 & 36.7 & 28 \\
+Q9 & 18.9 & 19.8 & 13.5 & 10 \\
 \bottomrule\end{tabular}\end{table}
-\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{benchmarks.pdf}\caption{Five OLAP queries across native, indexed, and 61-day Parquet storage strategies.}\end{figure}
-Date partitions reduce Q5's median from 66.4 to 51.0 ms, while the two-month full scan Q1 rises from 113.7 to 390.1 ms. Q4 also improves slightly under date pruning. Secondary indexes do not consistently accelerate these scan-and-aggregate workloads. Index construction took 4.25 s and 61-day partition export took 1.34 s; preparation costs are reported outside SELECT timings.
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{benchmarks.pdf}\caption{Nine OLAP queries across native, indexed, and 61-day Parquet storage strategies.}\label{fig:bench}\end{figure}
 
-\section{Multi-Source Mining and Fraud Benchmarks}
-\subsection{Oct--Nov session clustering and anomaly detection}
-Session features (18 metrics) use temporal splits across Oct--Nov 2019: train before Nov 10 (837,531), validation Nov 10--17 (339,512), and test Nov 18--30 (352,616), excluding 16 boundary-crossing visits.
-The final Isolation Forest flags 2,963/352,616 November test visits (0.840\%) at threshold 0.6311. The velocity baseline flags 1,931 test visits above 12.0 transitions/minute. These counts measure review workload, not fraud accuracy. Selected clustering uses $k=3$, validation silhouette 0.327, and test silhouette 0.361.
+\subsection{Query Plan (\code{EXPLAIN ANALYZE}) Interpretation}
+Date partitions reduce Q5's median from 65.0 to 52.0 ms and Q9 from 18.9 to 13.5 ms, while the two-month full scan Q1 rises from 114.0 to 375.0 ms and Q6 rises from 313.8 to 582.6 ms. Q4 also improves slightly under date pruning (24.4 to 21.4 ms). Index construction took 4.22 s and 61-day partition export took 1.44 s; preparation costs are reported outside SELECT timings. Inspecting the 27 recorded \code{EXPLAIN ANALYZE} physical plans in \code{results/q*\_plan.txt} explains why storage strategies diverge:
+\begin{itemize}
+\item \textbf{Partition Pruning Wins on Narrow Windows (Q4, Q5, Q9)}: In \code{q9\_slice\_dice\_date\_partitioned\_parquet\_plan.txt}, DuckDB pushes the date predicate into \code{READ\_PARQUET} file filters (\code{Scanning Files: 2/61}, reading only 428,340 rows in 13.5 ms vs. 18.9 ms native). Q5 similarly prunes to a single day partition.
+\item \textbf{Full-Scan Penalty on Wide Aggregates (Q1, Q3, Q6)}: When queries span all 61 days (\code{CUBE} in Q6 or \code{ROLLUP} in Q1), DuckDB must open and decompress all 61 ZSTD Parquet files, making partitioned Parquet 2--3$\times$ slower than native in-memory/columnar blocks.
+\item \textbf{Secondary Indexes on Analytical Scans}: DuckDB ART indexes are optimized for selective point lookups rather than multi-million-row hash joins and group-bys; thus \code{secondary\_indexes} adds 4.22 s build overhead without beating native vectorized sequential scans.
+\end{itemize}
+
+\section{Data Mining Design and Algorithmic Rigor}
+\subsection{Data Splitting and Leakage Prevention}
+To prevent temporal and preprocessing leakage:
+\begin{itemize}
+\item \textbf{Chronological 60/20/20 Splits}: REES46 sessions split by timestamp (train before Nov 10, validation Nov 10--17, test Nov 18--30, excluding 16 boundary-crossing sessions); ULB, IEEE-CIS, and Sparkov split chronologically by elapsed/unix timestamp at the 60th and 80th percentiles.
+\item \textbf{Stratified 60/20/20 Split}: OpenML 45955 lacks timestamps and uses two-stage \code{StratifiedShuffleSplit} preserving the 8.74\% fraud prevalence across splits.
+\item \textbf{Train-Only Imputation, Scaling, and Thresholding}: Median imputers, \code{log1p} transforms, \code{StandardScaler}, hyperparameter selection, and max-$F_1$ operating thresholds are fit strictly on training or validation splits; the test split is touched once for final evaluation.
+\end{itemize}
+
+\subsection{Mathematical Formulations of Mining Algorithms}
+\subsubsection{Balanced $L_2$-Regularized Logistic Regression}
+Given standardized feature vector $x_i \in \mathbb{R}^d$ and binary label $y_i \in \{0, 1\}$, predicted fraud probability is $p_i = \sigma(w^\top x_i + b) = (1 + e^{-(w^\top x_i + b)})^{-1}$. Class-balanced weights $w_{y_i} = \frac{N}{2 N_{y_i}}$ counteract extreme fraud skew by minimizing:
+\begin{equation}
+\mathcal{L}_{\text{LR}}(w, b) = -\sum_{i=1}^{N} w_{y_i}\left[y_i \log p_i + (1-y_i)\log(1-p_i)\right] + \frac{1}{2C}\|w\|_2^2.
+\end{equation}
+The regularization parameter $C \in \{0.1, 1.0, 10.0\}$ is tuned exclusively on training data via 3-fold Average Precision cross-validation (\code{TimeSeriesSplit} for chronological sources; \code{StratifiedKFold} for OpenML).
+
+\subsubsection{Class-Balanced Random Forest}
+A Random Forest aggregates $B$ randomized decision trees $\{T_b\}_{b=1}^B$ trained on bootstrap samples with per-node feature subsampling ($m = \lfloor\sqrt{d}\rfloor$) and subsample class balancing. Each split chooses feature $j$ and threshold $t$ maximizing Gini impurity reduction:
+\begin{equation}
+\Delta G(j, t) = G(S) - \frac{|S_L|}{|S|}G(S_L) - \frac{|S_R|}{|S|}G(S_R), \quad G(S) = 1 - \sum_{k\in\{0,1\}} \hat{p}_k^2.
+\end{equation}
+We use $B=100$ on ULB and $B=80$ on the larger IEEE-CIS, Sparkov, and OpenML benchmarks with \code{max\_depth=12} and \code{min\_samples\_leaf=2}.
+
+\subsubsection{Histogram-Based Gradient Boosting (HistGradientBoosting)}
+HistGradientBoosting fits an additive ensemble $F_M(x) = F_0 + \sum_{m=1}^{M} \nu h_m(x)$ by second-order Newton steps on weighted log-loss over quantized feature histograms. At iteration $m$, gradients $g_i = w_{y_i}(p_i^{(m-1)} - y_i)$ and Hessians $q_i = w_{y_i} p_i^{(m-1)}(1 - p_i^{(m-1)})$ determine optimal leaf values and regularized split gain:
+\begin{equation}
+\hat{w}_L = -\frac{\sum_{i\in L} g_i}{\sum_{i\in L} q_i + \lambda}, \quad \text{Gain} = \frac{1}{2}\left[\frac{G_L^2}{H_L+\lambda} + \frac{G_R^2}{H_R+\lambda} - \frac{(G_L+G_R)^2}{H_L+H_R+\lambda}\right],
+\end{equation}
+with \code{max\_iter=120}, \code{max\_depth=8}, and internal early stopping (\code{early\_stopping=True}) to guard against overfitting.
+
+\subsubsection{Isolation Forest (Unsupervised Anomaly Detection)}
+Isolation Forest isolates observations through random axis-aligned partitions in $\psi = 256$-point subsamples across $t = 100$ trees. Anomalies require shorter average path lengths $\mathbb{E}[h(x)]$. Using the expected unsuccessful BST search path length $c(\psi) = 2H(\psi - 1) - \frac{2(\psi - 1)}{\psi}$ (where $H(k) \approx \ln k + \gamma$), the anomaly score is:
+\begin{equation}
+s(x, \psi) = 2^{-\frac{\mathbb{E}[h(x)]}{c(\psi)}} \in (0, 1],
+\end{equation}
+where scores closer to $1$ indicate isolated anomalies. For unlabeled REES46 sessions, the alert threshold is fixed at the 99.5th percentile of training scores; for labeled fraud benchmarks, validation max-$F_1$ calibrates the operating threshold.
+
+\subsubsection{MiniBatchKMeans Clustering and Silhouette Selection}
+For unlabeled session segmentation, MiniBatchKMeans partitions standardized 18-dimensional session vectors into $k \in \{3,4,5,6\}$ centroids $\{\mu_c\}_{c=1}^k$ by iteratively minimizing within-cluster squared Euclidean distance on mini-batches of size 4,096:
+\begin{equation}
+\min_{\{\mu_c\}} \sum_{x_i \in \mathcal{B}} \min_{c \in \{1,\dots,k\}} \|x_i - \mu_c\|_2^2.
+\end{equation}
+Cluster count $k$ is selected on a validation sample ($n=2{,}000$) via mean Silhouette coefficient $s(i) = \frac{b(i) - a(i)}{\max(a(i), b(i))}$, where $a(i)$ is mean intra-cluster distance and $b(i)$ is nearest-other-cluster distance.
+
+\subsubsection{Coalition Shapley Feature Attribution}
+To explain the top validation-selected classifier on each fraud benchmark, we compute Shapley values for the predicted fraud probability $v(S) = \mathbb{E}_{X_{\text{bg}}}[f(x_S, X_{\text{bg},-S})]$:
+\begin{equation}
+\phi_j(x) = \sum_{S \subseteq F \setminus \{j\}} \frac{|S|!(|F|-|S|-1)!}{|F|!}\left[v(S \cup \{j\}) - v(S)\right].
+\end{equation}
+For OpenML 45955 ($d=7$), all $2^7 = 128$ coalitions are evaluated \emph{exactly}; for ULB ($d=29$), Sparkov ($d=27$), and IEEE-CIS ($d=169$), we apply antithetic permutation coalition sampling across the top 12 MDI features plus a residual feature block on 80 stratified held-out test instances (40 fraud, 40 legitimate) against 12 training background references.
+
+\section{Experimental Evaluation, Diagnostics, and Interpretation}
+\subsection{Unlabeled Oct--Nov Session Clustering and Anomaly Triage}
+Session features split cleanly into 837,531 train, 339,512 validation, and 352,616 test visits (excluding 16 split-boundary visits). The final Isolation Forest flags 2,952/352,616 November test visits (0.837\%) at threshold 0.6311. The velocity baseline flags 1,931 test visits above 12.0 transitions/minute. These counts measure review workload, not fraud accuracy. Selected clustering uses $k=3$, validation silhouette 0.327, and test silhouette 0.361. Table~\ref{tab:clusters} summarizes the held-out cluster profiles for $k=3$.
 
 \begin{table}[t]\centering\caption{Held-out November session cluster profiles ($k=3$)}\label{tab:clusters}\scriptsize
 \begin{tabular}{rrrrrr}\toprule Cluster & Visits & Events & Products & Duration(s) & Purchase share\\\midrule
-0 & 182,003 & 1.2 & 1.0 & 9.5 & 0.000 \\
-1 & 30,621 & 6.9 & 2.2 & 338.0 & 0.119 \\
-2 & 139,992 & 7.2 & 4.7 & 395.9 & 0.000 \\
+0 & 182,045 & 1.2 & 1.0 & 9.5 & 0.000 \\
+1 & 30,622 & 6.9 & 2.2 & 338.0 & 0.119 \\
+2 & 139,949 & 7.2 & 4.7 & 396.0 & 0.000 \\
 \bottomrule\end{tabular}\end{table}
-Cluster 0 captures brief/singleton visits (mean 1.2 events, 9.5 s). Cluster 1 represents high-purchase-share sessions (0.119 mean purchase fraction) across fewer distinct products (2.2), whereas Cluster 2 captures extended multi-product browsing (7.2 events, 4.7 products, 395.9 s). These labels describe aggregate profiles rather than confirmed user intent.
+Cluster 0 captures brief/singleton visits (mean 1.2 events, 9.5 s). Cluster 1 represents high-purchase-share sessions (0.119 mean purchase fraction) across fewer distinct products (2.2), whereas Cluster 2 captures extended multi-product browsing (7.2 events, 4.7 products, 396.0 s, flag rate 0.46\%). These labels describe aggregate profiles rather than confirmed user intent.
 
-\subsection{Cross-domain labeled fraud benchmarks}
-We evaluate Isolation Forest, balanced Logistic Regression, Random Forest, HistGradientBoosting, and a naive baseline across all four labeled fraud domains (60/20/20 chronological splits for ULB, IEEE-CIS, and Sparkov; stratified 60/20/20 for OpenML 45955) with train-only median imputation/scaling and validation-only F1 threshold selection.
+\subsection{Cross-Domain Labeled Fraud Benchmarks}
+Table~\ref{tab:multifraud} reports held-out test Average Precision (AP), ROC-AUC, Precision, Recall, and $F_1$ across all four labeled datasets and five evaluated methods (including domain baselines), while Figures~\ref{fig:pr}--\ref{fig:loss} present PR curves, held-out confusion matrices, 3-fold CV tuning curves, training-size scaling, training latency, and HistGradientBoosting log-loss convergence.
 
-\begin{table}[t]\centering\caption{Multi-source labeled fraud test benchmarks}\label{tab:multifraud}\scriptsize
+\begin{table}[t]\centering\caption{Multi-source labeled fraud test benchmarks (including baselines)}\label{tab:multifraud}\scriptsize
 \resizebox{\columnwidth}{!}{\begin{tabular}{llrrrrr}\toprule
 Dataset & Model & AP & ROC-AUC & Precision & Recall & F1\\\midrule
 ULB Card (2d PCA) & Isolation Forest & 0.048 & 0.952 & 0.069 & 0.360 & 0.116 \\
-ULB Card (2d PCA) & Logistic regression & 0.747 & 0.982 & 0.961 & 0.653 & 0.778 \\
+ULB Card (2d PCA) & Logistic regression & 0.746 & 0.982 & 0.961 & 0.653 & 0.778 \\
 ULB Card (2d PCA) & Random Forest & 0.813 & 0.961 & 0.891 & 0.760 & 0.820 \\
 ULB Card (2d PCA) & HistGradientBoosting & 0.763 & 0.950 & 0.877 & 0.667 & 0.758 \\
+ULB Card (2d PCA) & Amount baseline & 0.001 & 0.382 & 0.003 & 0.040 & 0.005 \\
 IEEE-CIS E-Comm. & Isolation Forest & 0.067 & 0.713 & 0.083 & 0.315 & 0.131 \\
-IEEE-CIS E-Comm. & Logistic regression & 0.136 & 0.808 & 0.196 & 0.360 & 0.254 \\
+IEEE-CIS E-Comm. & Logistic regression & 0.136 & 0.809 & 0.198 & 0.366 & 0.256 \\
 IEEE-CIS E-Comm. & Random Forest & 0.421 & 0.864 & 0.470 & 0.401 & 0.433 \\
 IEEE-CIS E-Comm. & HistGradientBoosting & 0.443 & 0.882 & 0.545 & 0.387 & 0.453 \\
+IEEE-CIS E-Comm. & Amount baseline & 0.036 & 0.480 & 0.051 & 0.097 & 0.067 \\
 Sparkov Merchant & Isolation Forest & 0.059 & 0.821 & 0.146 & 0.172 & 0.158 \\
 Sparkov Merchant & Logistic regression & 0.194 & 0.878 & 0.394 & 0.217 & 0.280 \\
 Sparkov Merchant & Random Forest & 0.924 & 0.998 & 0.882 & 0.837 & 0.859 \\
 Sparkov Merchant & HistGradientBoosting & 0.965 & 0.999 & 0.940 & 0.884 & 0.911 \\
+Sparkov Merchant & Amount baseline & 0.190 & 0.838 & 0.381 & 0.437 & 0.407 \\
 OpenML Online/Chip & Isolation Forest & 0.150 & 0.718 & 0.153 & 0.753 & 0.255 \\
 OpenML Online/Chip & Logistic regression & 0.757 & 0.963 & 0.684 & 0.670 & 0.677 \\
 OpenML Online/Chip & Random Forest & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 \\
 OpenML Online/Chip & HistGradientBoosting & 1.000 & 1.000 & 0.992 & 0.988 & 0.990 \\
+OpenML Online/Chip & Price-ratio baseline & 0.509 & 0.849 & 0.629 & 0.740 & 0.680 \\
 \bottomrule\end{tabular}}\end{table}
 
-\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{pr_multi.pdf}\caption{Precision--recall curves across all four labeled fraud benchmarks.}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{pr_multi.pdf}\caption{Precision--recall curves across all four labeled fraud benchmarks relative to test prevalence baselines.}\label{fig:pr}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{confusion_matrices.pdf}\caption{Held-out confusion matrices for the classifier selected by validation AP per labeled dataset.}\label{fig:cm}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{model_tuning.pdf}\caption{Train-only three-fold cross-validation AP scores across Logistic Regression candidates $C \in \{0.1, 1, 10\}$.}\label{fig:tuning}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{model_scaling.pdf}\caption{Measured Logistic Regression fit time at 25\%, 50\%, and 100\% of each training split (single-host timings).}\label{fig:scaling}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{mining_latency.pdf}\caption{Single-host model training latency on log scale (excluding feature engineering and CV search time).}\label{fig:latency}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{model_loss_curves.pdf}\caption{HistGradientBoosting training and internal-validation log loss across boosting iterations.}\label{fig:loss}\end{figure}
 
-Subgroup analyses confirm strong channel effects: in IEEE-CIS, mobile product \code{C} reaches 13.1\% fraud rate (and desktop HistGradientBoosting reaches AP 0.728 vs. 0.117 when device identity is missing); in Sparkov, \code{shopping\_net} (1.76\%) and \code{misc\_net} (1.45\%) top all categories, and warehouse-engineered rolling 1h/24h velocity and amount z-scores enable HistGradientBoosting to reach AP 0.965 (0.980 on \code{*\_net} online transactions); in OpenML 45955, \code{online\_order=1} without chip/PIN carries 16.02\% fraud vs. 0.008\% for chip+PIN in-person transactions.
-100-replicate stratified test bootstraps yield 95\% AP intervals for the top model on each benchmark of ULB Card (2d PCA) (Random Forest: 0.720--0.884), IEEE-CIS E-Comm. (HistGradientBoosting: 0.428--0.461), Sparkov Merchant (HistGradientBoosting: 0.958--0.971), OpenML Online/Chip (Random Forest: 1.000--1.000). Conditional intervals hold test class counts fixed and do not model temporal covariate shift.
+Three structural findings emerge from the multi-dataset benchmarks:
+\begin{enumerate}
+\item \textbf{Supervised Ensembles Dominate Unsupervised Isolation and Naive Baselines}: Unsupervised Isolation Forest achieves only 0.048--0.150 AP across the four domains because global density isolation flags benign high-spend outliers alongside fraud. In contrast, Random Forest and HistGradientBoosting achieve 0.813 AP on ULB, 0.443 AP on IEEE-CIS, 0.965 AP on Sparkov, and 1.000 AP on OpenML 45955.
+\item \textbf{Real-World 182-Day Drift vs. Simulated Benchmarks}: IEEE-CIS exhibits substantial temporal concept drift between early training days and late held-out checkouts (validation AP 0.545 dropping to test AP 0.443 for HistGradientBoosting), highlighting why real-world CNP systems require continuous retraining and device/identity coverage.
+\item \textbf{Value of Conformed Warehouse Velocity Features (RQ3)}: On Sparkov, raw \code{amount\_baseline} reaches 0.190 AP and linear Logistic Regression reaches 0.194 AP, whereas feeding warehouse-engineered rolling 1h/24h frequency and trailing-10 amount z-scores into HistGradientBoosting lifts test AP to 0.965 (0.980 on \code{*\_net} online transactions).
+\end{enumerate}
 
-\section{Limitations and Reproducibility}
-All scripts, SQL DDL/queries, contract tests, and snapshots are reproducible via \code{src/run\_pipeline.py}. Key limitations remain: REES46 still lacks ground-truth fraud labels, IEEE-CIS exhibits stronger temporal concept drift over 182 days (best AP 0.443) than Sparkov or OpenML synthetic/simulated benchmarks, and DuckDB executes on a single host rather than a distributed cluster.
+100-replicate stratified test bootstraps yield 95\% AP intervals for the top model on each benchmark of ULB Card (2d PCA) (Random Forest: 0.720--0.884), IEEE-CIS E-Comm. (HistGradientBoosting: 0.428--0.461), Sparkov Merchant (HistGradientBoosting: 0.958--0.971), OpenML Online/Chip (Random Forest: 1.000--1.000). Conditional intervals hold test class counts fixed and do not model temporal covariate shift. Subgroup analyses confirm strong channel effects: in IEEE-CIS, mobile product \code{C} reaches 13.1\% fraud rate (and desktop HistGradientBoosting reaches AP 0.728 vs. 0.117 when device identity is missing); in Sparkov, \code{shopping\_net} (1.76\%) and \code{misc\_net} (1.45\%) top all categories, and HistGradientBoosting reaches AP 0.980 on \code{*\_net} online transactions vs. 0.959 on \code{*\_pos}; in OpenML 45955, \code{online\_order=1} without chip/PIN carries 16.02\% fraud vs. 0.008\% for chip+PIN in-person transactions.
+
+\subsection{Feature Importance, Shapley Attributions, and Actionable Rules}
+Figures~\ref{fig:imp} and~\ref{fig:shap} compare global Random Forest Mean Decrease in Impurity (MDI) against coalition Shapley attributions on the top validation-selected models. Table~\ref{tab:shap} summarizes the top directional Shapley drivers per dataset, and Table~\ref{tab:rules} evaluates concrete, human-interpretable fraud and triage rules directly on the held-out test splits.
+
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{feature_importance.pdf}\caption{Top Random Forest mean-decrease-in-impurity features per dataset (global impurity metric; non-causal).}\label{fig:imp}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{shap_summary.pdf}\caption{Coalition Shapley feature attributions for each dataset's best model, colored by higher mean risk on fraud vs. non-fraud test rows.}\label{fig:shap}\end{figure}
+
+\begin{table}[t]\centering\caption{Top coalition Shapley drivers per dataset (best validation model)}\label{tab:shap}\scriptsize
+\resizebox{\columnwidth}{!}{\begin{tabular}{lllrrr}\toprule
+Dataset & Best Model & Top Feature & Mean $|\phi|$ & $\bar{\phi}_{\text{fraud}}$ & $\bar{\phi}_{\text{legit}}$\\\midrule
+ULB Card (2d PCA) & HistGradientBoosting & \code{V14} & 0.226 & +0.170 & -0.214 \\
+ULB Card (2d PCA) & HistGradientBoosting & \code{V12} & 0.072 & +0.016 & -0.073 \\
+ULB Card (2d PCA) & HistGradientBoosting & \code{V4} & 0.067 & +0.029 & -0.074 \\
+IEEE-CIS E-Comm. & HistGradientBoosting & \code{C1} & 0.094 & -0.002 & -0.071 \\
+IEEE-CIS E-Comm. & HistGradientBoosting & \code{C5} & 0.066 & +0.002 & -0.043 \\
+IEEE-CIS E-Comm. & HistGradientBoosting & \code{C14} & 0.061 & +0.001 & -0.052 \\
+Sparkov Merchant & HistGradientBoosting & \code{log1p\_amount} & 0.394 & +0.398 & -0.362 \\
+Sparkov Merchant & HistGradientBoosting & \code{category\_grocery\_pos} & 0.055 & +0.007 & -0.041 \\
+Sparkov Merchant & HistGradientBoosting & \code{amt\_ratio\_prev10} & 0.049 & +0.014 & -0.014 \\
+OpenML Online/Chip & Random Forest & \code{log1p\_purchase\_price\_ratio} & 0.309 & +0.279 & -0.216 \\
+OpenML Online/Chip & Random Forest & \code{log1p\_distance\_from\_home} & 0.152 & +0.039 & -0.130 \\
+OpenML Online/Chip & Random Forest & \code{online\_order} & 0.141 & +0.132 & -0.025 \\
+\bottomrule\end{tabular}}\end{table}
+
+\begin{table*}[t]\centering\caption{Actionable fraud-control and workload triage rules evaluated on held-out test splits}\label{tab:rules}\scriptsize
+\begin{tabular}{lllrrrrr}\toprule
+Dataset & Rule Condition & Recommended Control Action & Flagged & Precision & Recall & Lift & Scope\\\midrule
+ULB Card (2d PCA) & \code{V14 <= -3.0 AND V12 <= -2.5} & Immediate step-up / block review & 52 & 96.2\% & 66.7\% & 730.3$\times$ & Held-out labeled \\
+ULB Card (2d PCA) & \code{V14 <= -2.5 AND V10 <= -1.5} & High-priority card analyst queue & 191 & 28.8\% & 73.3\% & 218.7$\times$ & Held-out labeled \\
+IEEE-CIS E-Comm. & \code{ProductCD == 'C' AND device\_type == 'mobile'} & Require 3DS/OTP on mobile product C & 5,936 & 13.8\% & 20.2\% & 4.0$\times$ & Held-out labeled \\
+IEEE-CIS E-Comm. & \code{C13 >= 20 AND C14 >= 10 AND ProductCD == C} & Hold checkout for velocity verification & 70 & 8.6\% & 0.1\% & 2.5$\times$ & Held-out labeled \\
+Sparkov Merchant & \code{is\_online\_channel == 1 AND amt\_z\_prev10 >= 2.5} & Trigger real-time CNP verification & 3,102 & 6.0\% & 12.2\% & 10.2$\times$ & Held-out labeled \\
+Sparkov Merchant & \code{(trans\_hour >= 22 OR trans\_hour <= 3) AND amount >= 250} & Escalate overnight high-ticket charge & 2,417 & 40.3\% & 63.3\% & 67.9$\times$ & Held-out labeled \\
+OpenML Online/Chip & \code{online\_order == 1 AND used\_chip == 0 AND used\_pin\_number == 0} & Enforce MFA on card-not-present without PIN/chip & 75,729 & 16.1\% & 69.6\% & 1.8$\times$ & Held-out labeled \\
+OpenML Online/Chip & \code{online\_order == 1 AND ratio\_to\_median\_purchase\_price >= 4.0} & Hold high-ratio online order & 13,310 & 90.3\% & 68.8\% & 10.3$\times$ & Held-out labeled \\
+REES46 Sessions & \code{events\_per\_minute > 12.0 (unlabeled test)} & Bot / scraper rate-limit audit & 1,931 & -- & -- & -- & Unlabeled workload \\
+REES46 Sessions & \code{IsolationForest score >= train q99.5 (unlabeled test)} & Behavioral anomaly review queue & 2,952 & -- & -- & -- & Unlabeled workload \\
+REES46 Sessions & \code{Cluster == 1 (high purchase share, unlabeled test)} & Checkout conversion protection & 30,622 & -- & -- & -- & Unlabeled workload \\
+\bottomrule\end{tabular}\end{table*}
+
+\section{System Reproducibility, Containerization, and Limitations}
+\subsection{Reproducibility Infrastructure}
+All pipeline stages, artifacts, and checks are reproducible via deterministic code and explicit environment pins:
+\begin{itemize}
+\item \textbf{Single-Command Runner \& Airflow DAG}: \code{python src/run\_pipeline.py} executes the complete 10-stage pipeline (\code{extract} $\rightarrow$ \code{stage} $\rightarrow$ \code{warehouse} $\rightarrow$ \code{features} $\rightarrow$ \code{benchmark} $\rightarrow$ \code{mine} $\rightarrow$ \code{audit\_extra} $\rightarrow$ \code{evaluate} $\rightarrow$ \code{figures} $\rightarrow$ \code{build\_report}). An Airflow 10-task DAG is provided in \code{dags/final\_pipeline.py} (retaining \code{dags/phase2\_pipeline.py} for Phase 2 reference).
+\item \textbf{Containerization}: \code{Dockerfile} (Python 3.12-slim + OpenJDK headless JRE + pinned \code{requirements.txt}) and \code{docker-compose.yml} define reproducible \code{pipeline}, \code{demo}, and \code{test} services with mounted \code{data/}, \code{models/}, \code{results/}, and \code{report/} volumes.
+\item \textbf{Automated Contract Tests}: \code{python -m unittest discover -s tests -v} validates exact 1,800 s session boundaries, SCD Type 2 tie-breaking, multi-domain row/fraud counts, zero orphan keys, 9-query OLAP SHA-256 parity, Shapley/rule artifact schemas, and LaTeX template completeness.
+\end{itemize}
+
+\subsection{Limitations and Operational Scope}
+Three principal limitations qualify our findings. First, REES46 remains unlabeled; behavioral anomaly and cluster counts measure analyst review workload rather than verified fraud precision. Second, Sparkov and OpenML 45955 are simulated/synthetic benchmarks whose near-perfect tree separation (AP 0.965--1.000) does not generalize directly to adversarial production drift, as evidenced by IEEE-CIS's lower test AP (0.443). Third, single-host DuckDB and scikit-learn execution timings reflect local workstation throughput rather than distributed cluster SLAs, although PySpark staging provides an immediate path for horizontal scaling on the ingestion tier.
 
 \begin{thebibliography}{9}
-\bibitem{assignment} Mahidol University, ``ITCS544 Term Project Assignment,'' Term 1, 2026.
+\bibitem{assignment} Mahidol University, ``ITCS544 Data Mining and Data Warehousing Term Project Assignment,'' Term 1, 2026.
 \bibitem{rees} REES46, ``Public datasets: marketplace Oct--Nov 2019,'' \url{https://data.rees46.com/}.
 \bibitem{ulb} ULB ML Group \& Worldline, ``Credit Card Fraud Detection,'' \url{https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud}.
 \bibitem{ieee} IEEE-CIS \& Vesta Corp., ``IEEE-CIS Fraud Detection,'' \url{https://www.kaggle.com/c/ieee-fraud-detection}.
 \bibitem{sparkov} B. Harris, ``Sparkov Data Generation,'' \url{https://github.com/namebrandon/Sparkov}.
 \bibitem{openml} OpenML Dataset 45955, ``Credit\_Card\_Fraud\_ (card\_transdata),'' \url{https://www.openml.org/d/45955}.
+\bibitem{liu2008} F. T. Liu, K. M. Ting, and Z.-H. Zhou, ``Isolation Forest,'' in \emph{Proc. IEEE ICDM}, 2008, pp. 413--422.
+\bibitem{lundberg2017} S. M. Lundberg and S.-I. Lee, ``A Unified Approach to Interpreting Model Predictions,'' in \emph{NeurIPS}, 2017, pp. 4765--4774.
+\bibitem{strumbelj2010} E. \v{S}trumbelj and I. Kononenko, ``An Efficient Explanation of Individual Classifications using Game Theory,'' \emph{JMLR}, vol. 11, pp. 1--18, 2010.
 \end{thebibliography}
 \end{document}

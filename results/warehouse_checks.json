@@ -17,8 +17,17 @@
   "orphan_ieee_dims": 0,
   "orphan_sparkov_dims": 0,
   "duplicate_event_ids": 0,
+  "duplicate_event_rows_rejected": 0,
+  "duplicate_ieee_rows_rejected": 0,
+  "duplicate_ieee_frauds_rejected": 0,
+  "duplicate_sparkov_rows_rejected": 0,
+  "duplicate_sparkov_frauds_rejected": 0,
+  "duplicate_source_rows_rejected": 0,
+  "outlier_source_count": 5,
+  "outlier_rows_flagged": 875007,
+  "outlier_rows_persisted": 875007,
   "invalid_scd_assignment": 0,
   "current_version_errors": 0,
   "repeated_same_second": 8574,
-  "database_build_seconds": 61.65643354099848
+  "database_build_seconds": 75.00979658299912
 }
