@@ -10,6 +10,7 @@ services:
       OPENBLAS_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
       SPARK_LOCAL_IP: "127.0.0.1"
+      MPLCONFIGDIR: "/tmp/matplotlib"
     volumes:
       - ./data:/project/data
       - ./models:/project/models
@@ -39,4 +40,5 @@ services:
     volumes:
       - ./data:/project/data
       - ./results:/project/results
+      - ./report:/project/report
     command: ["python", "-m", "unittest", "discover", "-s", "tests", "-v"]

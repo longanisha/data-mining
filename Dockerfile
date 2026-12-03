@@ -4,5 +4,5 @@ WORKDIR /project
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
-ENV OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 SPARK_LOCAL_IP=127.0.0.1
+ENV OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 SPARK_LOCAL_IP=127.0.0.1 MPLCONFIGDIR=/tmp/matplotlib
 CMD ["python", "src/run_pipeline.py"]
